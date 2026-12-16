@@ -25,6 +25,9 @@ with sync_playwright() as w:
     if(window.attemptId!==d.requestId)throw Error('duplicate')
     await new Promise(r=>setTimeout(r,400))
     body={message:{id:91,time:Date.now(),sender:'test',body:d,requestId:d.requestId}}
+   }else if(path==='/profile'){
+    Object.assign(self,JSON.parse(opt.body))
+    body={}
    }else if(path==='/catalog')body=[]
    else if(path==='/photo')body={id:'c'.repeat(64)}
    else if(path==='/people')body=[self]
@@ -49,6 +52,15 @@ with sync_playwright() as w:
   assert p.get_by_text('Отправляем…').count()==0
   assert p.evaluate('logs.filter(v=>v==="/me").length')==1
   assert p.locator('form').bounding_box()==y
+  p.evaluate("echoHub.open('profile','token',null,false)")
+  p.click('[data-key=edit]')
+  p.click('[data-key="style:tide"]')
+  assert p.locator('#sample .person.tide .face.tide .jewel').count()==1
+  p.select_option('select[name=frame]','gaze')
+  p.click('form[data-form=edit] .hot')
+  p.wait_for_selector('[data-key=edit]')
+  assert p.locator('.person.tide .face.gaze .jewel').count()==1
+  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
   p.evaluate("echoHub.open('studio','token',null,false)")
   p.wait_for_selector('[name=track]')
   p.click('.coverPick')

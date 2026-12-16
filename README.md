@@ -20,8 +20,8 @@
 | Платформа | Файл | Установка |
 | --- | --- | --- |
 | iOS и iPadOS 16+ | [EchoPlayer.ipa](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-ios-latest/EchoPlayer.ipa) | Последняя готовая сборка без подписи. Подпишите через AltStore или Sideloadly своим Apple ID. |
-| Windows 0.7.1 | [Установщик EXE](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player.Setup.0.7.1.exe) | Запустите установщик и следуйте подсказкам. |
-| Linux 0.7.1 | [AppImage](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player-0.7.1.AppImage) | Разрешите запуск файла как программы в свойствах. |
+| Windows 0.8.0 | [Установщик EXE](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player.Setup.0.8.0.exe) | Запустите установщик и следуйте подсказкам. |
+| Linux 0.8.0 | [AppImage](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player-0.8.0.AppImage) | Разрешите запуск файла как программы в свойствах. |
 
 [Все сборки на GitHub](https://github.com/bartbimpson777-netizen/echo-music/releases) · [Сообщить об ошибке](https://github.com/bartbimpson777-netizen/echo-music/issues)
 
@@ -39,6 +39,14 @@
 Echo ищет текст в LRCLIB, затем в lyrics.ovh. Если есть только время начала строк, плеер оценивает время каждого слова. Текст без временных меток можно читать вручную. Кнопка Genius открывает поиск по исполнителю и названию в браузере.
 
 **Слушайте по порядку.** Echo заранее готовит следующую запись. Песни сменяют друг друга без автоматического наложения. На нестабильном соединении возможна пауза для загрузки. Режим DJ временно отключён.
+
+**Соберите плейлист.** Откройте «Музыка» → «Мои плейлисты» на iPhone или «Библиотека» → «Плейлисты» на ПК. Echo соберёт коллаж из четырёх разных обложек. Если их меньше, покажет первую доступную. Для пустых подборок есть готовые иллюстрации. Нажмите «…» → «Выбрать обложку» на iPhone или «Изменить» на ПК, чтобы поставить свою фотографию. Свои плейлисты и обложки сохраняются на устройстве.
+
+![Плейлисты в Echo](docs/playlists.jpg)
+
+**Настройте профиль.** Нажмите «Изменить профиль» и выберите «Затмение», «Глубину» или «Взгляд». Рамку, цвет и эффект можно менять отдельно. Эффект также оформляет строку с вашим именем в списке друзей. Подтвердите выбор кнопкой «Сохранить».
+
+![Предпросмотр оформления профиля в Echo](docs/profile.jpg)
 
 **Поделитесь треком.** Найдите друга по @логину. После взаимного добавления откроется переписка, можно отправлять музыку и реакции. Показ текущего трека включается отдельно. Сообщение сразу появляется в чате, при сбое нажмите «Повторить».
 

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: file: https:; media-src 'self' file: blob: https: data:; connect-src 'self' file: https:;">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echo Player</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="hub/hub.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12v0M7 8v8M12 4v16M17 8v8M21 12v0"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></symbol>
+  <symbol id="i-heart-fill" viewBox="0 0 24 24"><path fill="currentColor" d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 5h2.2v14H6zM20 5v14L9 12z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M15.8 5H18v14h-2.2zM4 5l11 7L4 19z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7 4v16l13-8z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4h4v16H6zM14 4h4v16h-4z"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></symbol>
+  <symbol id="i-repeat-one" viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3M11 10h1v4"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4zM23 9l-6 6M17 9l6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+</svg>
+
+<div id="bg"><img id="wall" hidden alt=""></div>
+
+<header id="top">
+  <nav class="tabs">
+    <strong class="brand"><img src="brand.png" width="38" height="38" alt="">ECHO</strong>
+    <button class="tab active" data-tab="media">Главная</button>
+    <button id="friendsTab" class="tab">Друзья</button>
+    <button id="connect" class="tab" data-tab="library">Библиотека</button>
+  </nav>
+  <div class="top-right">
+
+    <button id="btnSearch" class="plain" title="Поиск (Ctrl+F)"><svg class="ic"><use href="#i-search"/></svg></button>
+    <button id="avatar" class="avatar" title="Аккаунт"><svg class="ic"><use href="#i-user"/></svg></button>
+  </div>
+</header>
+
+
+
+<main id="content">
+  <!-- Плеер -->
+  <section id="v-player" class="view">
+    <button id="collapse" aria-label="Свернуть плеер">⌄</button>
+    <div class="now">
+      <div class="cover glass"><img id="cover" alt=""><div id="coverPh"><svg class="ic"><use href="#i-music"/></svg></div></div>
+      <div class="info">
+        <div id="badge" class="badge"></div>
+        <div class="title-row">
+          <div class="titles">
+            <h1 id="tArtist">Echo Player</h1>
+            <h2 id="tTitle">Выберите музыку</h2>
+          </div>
+          <button id="btnLike" class="plain like" title="Нравится (L)"><svg class="ic"><use href="#i-heart"/></svg></button>
+        </div>
+        <div class="seek-wrap">
+          <div id="seek" class="slider"><div class="fill"></div><div class="knob"></div></div>
+          <div class="times"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+        </div>
+        <div class="ctrl">
+          <button id="btnShuffle" class="glass cbtn" title="Перемешать (S)"><svg class="ic"><use href="#i-shuffle"/></svg></button>
+          <button id="btnPrev" class="glass cbtn" title="Назад"><svg class="ic"><use href="#i-prev"/></svg></button>
+          <button id="btnPlay" class="glass cbtn big active" title="Пауза / Играть (Пробел)"><svg class="ic"><use href="#i-play"/></svg></button>
+          <button id="btnNext" class="glass cbtn" title="Далее"><svg class="ic"><use href="#i-next"/></svg></button>
+          <button id="btnRepeat" class="glass cbtn" title="Повтор (R)"><svg class="ic"><use href="#i-repeat"/></svg></button>
+          <div class="vol glass">
+            <button id="btnMute" class="plain" title="Звук (M)"><svg class="ic"><use href="#i-volume"/></svg></button>
+            <div id="vol" class="slider"><div class="fill"></div><div class="knob"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="extras">
+      <button class="pill" id="openQueue">Очередь</button>
+      <button id="lyricsToggle" class="pill glass" title="Поиск по названию, альбому и исполнителю в LRCLIB">Текст</button>
+      <button class="pill" id="focusMode" aria-label="Скрыть управление" title="Скрыть управление">⛶</button><button id="openDJ" class="pill">DJ</button><button class="pill" id="speedMode">1×</button><button class="pill" id="more" title="Настройки">Настройки</button>
+    </div>
+    <div id="lyrics" hidden></div>
+  </section>
+
+  <!-- Универсальный список -->
+  <section id="v-list" class="view" hidden>
+    <div class="list-head">
+      <div><h3 id="lTitle"></h3><div id="lSub" class="sub"></div></div>
+      <div id="lActions" class="actions"></div>
+    </div>
+    <div id="rows" class="rows"></div>
+    <div id="sentinel"></div>
+  </section>
+
+  <!-- Сетка плейлистов / карточек -->
+  <section id="v-grid" class="view" hidden>
+    <div class="list-head"><div><h3 id="gTitle"></h3><div id="gSub" class="sub"></div></div></div>
+    <div id="grid" class="grid"></div>
+  </section>
+
+  <!-- Орбита -->
+  <section id="v-wave" class="view" hidden>
+    <h3 class="pickTitle">Для вас</h3>
+    <div id="picks"></div>
+    <div id="waveHero">
+      <svg viewBox="0 0 640 320" aria-hidden="true" class="orbitArt">
+        <defs><linearGradient id="ink"><stop stop-color="var(--first)"/><stop offset=".53" stop-color="var(--sun)"/><stop offset="1" stop-color="var(--second)"/></linearGradient></defs>
+        <g id="orbit" stroke="url(#ink)" fill="none" stroke-width="1.7"></g>
+      </svg>
+      <div>
+        <select id="stations" aria-label="Настройки Орбиты"></select>
+        <h3>Орбита</h3>
+        <div class="orbitStrip"><button id="orbitBack" aria-label="Назад"><svg class="ic"><use href="#i-prev"/></svg></button><button id="waveGo" aria-label="Слушать Орбиту"><svg class="ic"><use href="#i-play"/></svg></button><button id="orbitNext" aria-label="Далее"><svg class="ic"><use href="#i-next"/></svg></button></div>
+      </div>
+    </div>
+    <div id="shelf">
+      <button data-section="favorites"><span>Избранное</span><i></i></button>
+      <button data-section="playlists"><span>Плейлисты</span><i></i></button>
+      <button data-section="local"><span>Мои файлы</span><i></i></button>
+      <button id="people"><span>Релизы Echo</span><i></i></button>
+    </div>
+
+  </section>
+
+  <section id="v-friends" class="view" hidden><div id="echoHub"></div></section>
+  <!-- Поиск -->
+  <section id="v-search" class="view" hidden>
+    <h3>Поиск</h3>
+    <div class="queryBar"><svg class="ic"><use href="#i-search"/></svg><input id="q" class="search-input glass" type="text" placeholder="Треки, исполнители, альбомы, плейлисты…" autocomplete="off" spellcheck="false">
+    <button id="smart" aria-pressed="true" title="Подбирать похожие песни с помощью нейросети">✦ Похожие</button></div>
+    <div id="results"></div>
+  </section>
+
+  <!-- Настройки -->
+  <section id="v-settings" class="view" hidden></section>
+  <section class="view" id="v-sources" hidden>
+    <nav id="nav" class="nav"></nav>
+    <h3>Моя музыка <button id="libraryDJ" class="pill glass">DJ-режим</button></h3>
+    <div class="sources">
+      <div>
+        <div class="panel glass"><h4>Плейлисты</h4><button id="createMix" class="pill">＋ Создать</button><div id="mixes"></div></div>
+        <div class="glass panel"><h4>Яндекс Музыка</h4><button class="pill glass" id="ymLogin"></button></div>
+        <button id="providers" class="pill glass">Подключить другие сервисы</button>
+        <button class="pill glass" id="myFiles">Локальные файлы</button>
+      </div>
+      <div>
+        <form id="importer" class="glass panel">
+          <h4>Перенести плейлист</h4>
+          <small>Выберите JSON Spotify, CSV YouTube из Google Takeout, TXT или M3U. Можно вставить ссылку Яндекс Музыки или Deezer. Echo ищет совпадения в Яндекс Музыке.</small>
+          <input id="mixName" placeholder="Название подборки">
+          <textarea required id="mixInput" rows="4" placeholder="Ссылка или Исполнитель — Трек"></textarea>
+          <input type="file" id="mixFile" accept=".csv,.tsv,.txt,.m3u,.m3u8,.json">
+          <select class="pill" id="pickMix" aria-label="Плейлист Spotify" hidden></select>
+          <button class="pill glass" id="transfer">Перенести</button>
+          <button type="button" class="pill" id="cancel" hidden>Отменить</button>
+          <small id="progress" role="status"></small>
+        </form>
+
+      </div>
+    </div>
+  </section>
+</main>
+<div id="mini" hidden>
+  <button id="miniTrack"></button>
+  <button id="miniPrev" title="Назад"><svg class="ic"><use href="#i-prev"/></svg></button>
+  <button id="miniPlay" title="Пауза / Играть"></button>
+  <button id="miniNext" title="Далее"><svg class="ic"><use href="#i-next"/></svg></button>
+</div>
+
+<div id="toast"></div>
+<div id="menu" class="menu glass" hidden>
+  <button id="look">Оформление</button>
+  <button id="addMix">В плейлист</button>
+  <button id="pin">Закрепить в профиле</button>
+      <select id="sleep" class="pill glass" aria-label="Таймер сна">
+        <option value="0">Таймер сна</option><option value="15">15 мин</option><option value="30">30 мин</option><option value="45">45 мин</option><option value="60">60 мин</option>
+      </select>
+</div>
+<dialog id="welcome"></dialog>
+<dialog id="mixer"></dialog>
+<dialog id="drawer" class="panel">
+  <div class="drawerTitle"><button id="return" title="Назад">←</button><h4 id="sheetTitle"></h4><button id="closeSheet" title="Закрыть">×</button></div>
+  <div id="sheet"></div>
+  <p id="notice" role="status"></p>
+</dialog>
+<audio id="audio" preload="auto"></audio>
+
+<script src="transfer.js"></script>
+<script src="ranker.js"></script>
+<script src="discovery.js"></script>
+<script src="app.js"></script>
+<script src="hub/hub.js"></script>
+<script src="studio.js"></script>
+<script src="dj.js"></script>
+</body>
+</html>

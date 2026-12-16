@@ -1,0 +1,297 @@
+const enc = new TextEncoder()
+const hex = data => Array.from(new Uint8Array(data), b => b.toString(16).padStart(2,'0')).join('')
+const nonce = () => hex(crypto.getRandomValues(new Uint8Array(32)))
+const digest = async s => hex(await crypto.subtle.digest('SHA-256',enc.encode(s)))
+async function hash(password,salt) {
+  // Workers caps PBKDF2 calls at 100k. Chain six independently salted rounds.
+  let data=enc.encode(password)
+  for(let i=0;i<6;i++) {
+    const key=await crypto.subtle.importKey('raw',data,'PBKDF2',false,['deriveBits'])
+    data=await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(salt+i),iterations:100000,hash:'SHA-256'},key,256)
+  }
+  return hex(data)
+}
+function check(condition,message='Проверьте данные',status=400) {
+  if(!condition) throw Object.assign(new Error(message),{status})
+}
+function str(s,max=80) { return typeof s==='string'?s.trim().slice(0,max):'' }
+const handle = x => str(x,255).replace(/^@/,'').toLowerCase()
+const profile = u => ({...JSON.parse(u.profile),handle:u.handle,role:u.role})
+function song(s) {
+  if(!s)return null
+  check(/^(\d{1,20}|echo:[a-f0-9]{64})$/.test(str(s.id)),'Этот трек недоступен другим пользователям')
+  return {id:str(s.id),title:str(s.title,150),artist:str(s.artist,150)}
+}
+const day=86400000
+const cors={'access-control-allow-origin':'*','access-control-allow-headers':'content-type,x-echo-session,range','access-control-allow-methods':'GET,POST,HEAD,OPTIONS','access-control-expose-headers':'Content-Range,Accept-Ranges','cache-control':'no-store','x-content-type-options':'nosniff'}
+const json=(result={},status=200)=>Response.json(result,{status,headers:cors})
+const page=(heading,body)=>new Response(`<!doctype html><html lang="ru"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1"><title>Echo Player</title><style>body{margin:0;color:white;background:radial-gradient(ellipse at 75% 0,#482635,transparent 58%),#0d0c10;font:18px/1.5 system-ui;min-height:100svh;display:grid;place-items:center}main{padding:26px;max-width:660px}h1{font-size:clamp(46px,8vw,95px);line-height:1;letter-spacing:-.05em}b{color:#ff926e;letter-spacing:5px}a{display:inline-block;text-decoration:none;background:#ff926e;color:#17101a;border-radius:40px;padding:14px 24px;margin:16px 8px 0 0}</style><main><b>◉　ECHO</b><h1>${heading}</h1>${body}</main></html>`,{headers:{'content-type':'text/html;charset=utf-8','referrer-policy':'no-referrer','cache-control':'no-store'}})
+async function route(req,env) {
+ const u=new URL(req.url), path=u.pathname, q=k=>u.searchParams.get(k), now=Date.now()
+ const sql=(s,...args)=>env.DB.prepare(s).bind(...args)
+ const first=(...a)=>sql(...a).first(), run=(...a)=>sql(...a).run(), rows=async(...a)=>(await sql(...a).all()).results
+ const rate=async(key,max,interval)=>{
+    const id=await digest(key+':'+Math.floor(now/interval))
+    const entry=await first('INSERT INTO limits VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET count=count+1 RETURNING count',id,now+interval)
+    check(entry.count<=max,'Слишком много попыток. Попробуйте позже',429)
+ }
+ if(req.method==='OPTIONS')return new Response(null,{headers:cors})
+ if(path==='/')return page('Музыка<br>на своей орбите','Соберите свою коллекцию, откройте новые релизы и делитесь треками с друзьями в Echo.<p><a href="https://github.com/bartbimpson777-netizen/Jajehejdjs/releases/tag/echo-player-ios-latest">iPhone и iPad</a><a href="https://github.com/bartbimpson777-netizen/Jajehejdjs/releases/tag/echo-player-latest">Windows и Linux</a></p>')
+ if(path==='/health')return json({echo:5,db:!!(await first('SELECT 1 FROM users LIMIT 1')||env.DB),bucket:!!env.BUCKET})
+ if(/^\/media\/[a-f0-9]{64}$/.test(path)) {
+    const key=path.slice(7), head=await env.BUCKET.head(key)
+    check(head,'Файл не найден',404)
+    const headers={...cors,'content-type':head.httpMetadata.contentType,'accept-ranges':'bytes','content-length':String(head.size),'cache-control':'public,max-age=3600'}
+    if(req.method==='HEAD')return new Response(null,{headers})
+    const range=req.headers.get('range')?.match(/^bytes=(\d+)-(\d*)$/)
+    let options={}
+    if(range){
+      const offset=Number(range[1]),end=Math.min(head.size-1,Number(range[2]||head.size-1))
+      if(offset>end)return new Response(null,{status:416,headers:{...cors,'content-range':'bytes */'+head.size}})
+      options.range={offset,length:end-offset+1}
+      headers['content-range']='bytes '+offset+'-'+end+'/'+head.size
+      headers['content-length']=String(end-offset+1)
+    }
+    const object=await env.BUCKET.get(key,options)
+    return new Response(object.body,{headers,status:range?206:200})
+ }
+ if(path==='/catalog'){
+    const artist=handle(q('artist'))
+    const list=await rows('SELECT id,handle AS artist,title,played,created,cover FROM releases '+(artist?'WHERE handle=? ':'')+'ORDER BY created DESC LIMIT 200',...artist?[artist]:[])
+    return json(list.map(r=>({...r,id:'echo:'+r.id})))
+ }
+ const post=req.method==='POST', binary=['/upload','/photo'].includes(path)
+ const size=Number(req.headers.get('content-length'))
+ let data={}
+ if(post&&!binary){
+    check(size<64000)
+    const body=await req.text()
+    check(body.length<64000)
+    try { data=JSON.parse(body||'{}');check(data&&typeof data==='object') }catch{check(false)}
+ }
+ if(post&&['/register','/login'].includes(path)){
+    const name=handle(data.login),password=data.password
+    check(typeof password==='string'&&password.length>=8&&password.length<=160&&name,'Укажите логин и пароль от 8 до 160 символов')
+    await rate('ip:'+req.headers.get('CF-Connecting-IP'),40,600000)
+    await rate('name:'+name,12,600000)
+    if(path==='/register'){
+      const email=str(data.email,255).toLowerCase()
+      check(/^[a-z][a-z0-9_]{2,23}$/.test(name),'Логин от 3 до 24 символов. Начните с латинской буквы, можно добавить цифры и _')
+      check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),'Проверьте почту')
+      const salt=nonce()
+      check((await run('INSERT OR IGNORE INTO users(handle,email,salt,password) VALUES(?,?,?,?)',name,email,salt,await hash(password,salt))).meta.changes,'Логин или почта уже заняты',409)
+    }
+    const account=await first('SELECT * FROM users WHERE handle=? OR email=?',name,name)
+    if(path==='/login')check(await hash(password,account?.salt||nonce())===account?.password,'Неверный логин или пароль',401)
+    const session=nonce()
+    await run('INSERT INTO sessions VALUES(?,?,?)',await digest(session),account.handle,now+30*day)
+    for(const table of ['sessions','limits','connections'])await run('DELETE FROM '+table+' WHERE expires<?',now)
+    return json({session,me:profile(account)})
+ }
+ const sid=await digest(req.headers.get('x-echo-session')||'')
+ if(path.startsWith('/oauth/callback/'))return callback(path.split('/').pop(),env,u,first,run)
+ const user=await first('SELECT users.* FROM sessions JOIN users USING(handle) WHERE sessions.id=? AND expires>?',sid,now)
+ check(user,'Войдите в Echo',401)
+ const me=user.handle, role=user.role
+ if(path==='/me')return json(profile(user))
+ if(path==='/people'){
+    const prefix=handle(q('q'))
+    check(/^[a-z0-9_]{1,24}$/.test(prefix))
+    return json((await rows('SELECT handle,role,profile FROM users WHERE substr(handle,1,length(?))=? ORDER BY handle LIMIT 25',prefix,prefix)).map(profile))
+ }
+ const other=handle(q('to')||data.to),pair=[me,other].sort().join(':')
+ if(path==='/friends'){
+    const list=await rows('SELECT u.handle,u.role,u.profile,u.playing,u.seen,f.accepted,f.sender FROM friends f JOIN users u ON u.handle=CASE WHEN f.sender=? THEN f.recipient ELSE f.sender END WHERE f.sender=? OR f.recipient=?',me,me,me)
+    return json(list.map(r=>({...profile(r),statusLink:r.accepted?'friend':r.sender===me?'sent':'request',song:r.accepted&&r.seen>now-95000?JSON.parse(r.playing):null})))
+ }
+ if(path==='/chat'||path==='/send'){
+    check(await first('SELECT pair FROM friends WHERE pair=? AND accepted=1',pair),'Чат доступен только друзьям',403)
+    if(path==='/chat'){
+      const messages=await rows('SELECT sender,body,time FROM messages WHERE pair=? ORDER BY id DESC LIMIT 100',pair)
+      const days=await rows('SELECT CAST(time/86400000 AS INTEGER) AS d FROM messages WHERE pair=? GROUP BY d HAVING count(DISTINCT sender)=2 ORDER BY d DESC LIMIT 3650',pair)
+      let streak=0
+      if(days.length&&days[0].d>=Math.floor(now/day)-1)while(days[streak]?.d===days[0].d-streak)streak++
+      return json({streak,messages:messages.reverse().map(m=>({...m,body:JSON.parse(m.body)}))})
+    }
+ }
+ if(path==='/services')return json((await services(env,sid,first)).filter(p=>q('v')==='6'||['spotify','youtube'].includes(p.id)))
+ check(post,'Нет такого запроса',404)
+ if(path==='/logout'){
+    await run('DELETE FROM sessions WHERE id=?',sid)
+    await run('DELETE FROM connections WHERE session=?',sid)
+    await run('UPDATE users SET playing=NULL WHERE handle=?',me)
+ }else if(path==='/claim'){
+    check(env.OWNER_HASH&&await digest(str(data.code))===env.OWNER_HASH,'Код недействителен',403)
+    check((await run("UPDATE OR IGNORE users SET role='admin' WHERE handle=? AND NOT EXISTS(SELECT 1 FROM users WHERE role='admin')",me)).meta.changes,'Код уже использован')
+ }else if(path==='/role'){
+    check(role==='admin','Только для администратора',403)
+    check((await run("UPDATE users SET role=? WHERE handle=? AND role!='admin'",data.grant?'artist':'listener',other)).meta.changes,'Проверьте логин')
+ }else if(path==='/profile'){
+    const p={name:str(data.name,60),bio:str(data.bio,500),status:str(data.status),color:str(data.color),effect:str(data.effect),frame:str(data.frame),favorite:song(data.favorite)}
+    check(/^#[a-f0-9]{6}$/i.test(p.color)&&/^[a-z]*$/.test(p.effect+p.frame))
+    for(const key of ['avatar','banner'])if(/^[a-f0-9]{64}$/.test(data[key]))p[key]=data[key]
+    await run('UPDATE users SET profile=? WHERE handle=?',JSON.stringify(p),me)
+ }else if(path==='/presence'){
+    await run('UPDATE users SET playing=?,seen=? WHERE handle=?',JSON.stringify(song(data.song)),now,me)
+ }else if(path==='/friend'){
+    check(other!==me&&await first('SELECT handle FROM users WHERE handle=?',other),'Выберите другого пользователя')
+    if(data.remove)await run('DELETE FROM friends WHERE pair=?',pair)
+    else {
+      await rate('friend:'+me,60,3600000)
+      await run('INSERT INTO friends VALUES(?,?,?,0) ON CONFLICT(pair) DO UPDATE SET accepted=1 WHERE recipient=?',pair,me,other,me)
+    }
+ }else if(path==='/send'){
+    await rate('message:'+me,60,60000)
+    const body={text:str(data.text,1000),song:song(data.song)}
+    check(body.text||body.song)
+    await run('INSERT INTO messages(pair,sender,body,time) VALUES(?,?,?,?)',pair,me,JSON.stringify(body),now)
+ }else if(binary){
+    const audio=path==='/upload', title=str(q('title'),150)
+    if(audio)check(role==='artist'&&title,'Публиковать треки могут только артисты',403)
+    await rate('file:'+me,20,day)
+    check(size>0&&size<=(audio?32:6)*1024*1024,'Проверьте размер файла')
+    const bytes=await req.arrayBuffer(), header=new Uint8Array(bytes,0,Math.min(16,bytes.byteLength))
+    const s=String.fromCharCode(...header)
+    const type=audio?(s.startsWith('ID3')||header[0]===255&&(header[1]&224)===224?'audio/mpeg':s.slice(4,8)==='ftyp'?'audio/mp4':null):
+      s.startsWith('GIF8')?'image/gif':s.startsWith('\xff\xd8\xff')?'image/jpeg':s.startsWith('\x89PNG')?'image/png':s.slice(8,12)==='WEBP'?'image/webp':null
+    check(type&&bytes.byteLength===size,'Неподдерживаемый формат')
+    const id=nonce()
+    await env.BUCKET.put(id,bytes,{httpMetadata:{contentType:type}})
+    if(audio)await run('INSERT INTO releases(id,handle,title,created,cover) VALUES(?,?,?,?,?)',id,me,title,now,profile(user).avatar||null)
+    return json({id})
+ }else if(path==='/played'){
+    const id=str(data.id).slice(5)
+    await rate('played:'+me+id,1,600000)
+    await run('UPDATE releases SET played=played+1 WHERE id=?',id)
+ }else if(path.startsWith('/oauth/'))return connect(path,env,u,sid,data,first,run)
+ else check(false,'Нет такого запроса',404)
+ return json()
+}
+export default {async fetch(req,env){
+ try{return await route(req,env)}
+ catch(e){return json({error:e.status?e.message:'Сервис временно недоступен'},e.status||500)}
+}}
+
+const providers = {
+  spotify: ['SPOTIFY','https://accounts.spotify.com/authorize','https://accounts.spotify.com/api/token','playlist-read-private playlist-read-collaborative user-modify-playback-state'],
+  youtube: ['GOOGLE','https://accounts.google.com/o/oauth2/v2/auth','https://oauth2.googleapis.com/token','https://www.googleapis.com/auth/youtube.readonly'],
+  soundcloud: ['SOUNDCLOUD','https://secure.soundcloud.com/authorize','https://secure.soundcloud.com/oauth/token',''],
+  deezer: ['DEEZER','https://connect.deezer.com/oauth/auth.php','https://connect.deezer.com/oauth/access_token.php','basic_access']
+}
+function provider(id,env,origin){
+ check(typeof id==='string' && Object.hasOwn(providers,id))
+ const [prefix,auth,exchange,scope]=providers[id]
+ return {spotify:id==='spotify',client:env[prefix+'_ID'],secret:env[prefix+'_SECRET'],
+   redirect:origin+'/oauth/callback/'+id,auth,exchange,scope}
+}
+async function services(env,sid,first) {
+ return Promise.all(Object.keys(providers).map(async id=>{
+   const p=provider(id,env,''), link=await first('SELECT access FROM connections WHERE session=? AND provider=? AND expires>?',sid,id,Date.now())
+   return {id,ready:!!(p.client&&p.secret),connected:!!link?.access,pending:!!link&&!link.access}
+ }))
+}
+async function callback(id,env,u,first,run){
+ const p=provider(id,env,u.origin)
+ check(p.client&&p.secret,'Сервис пока недоступен',503)
+ const link=await first('DELETE FROM connections WHERE state=? AND provider=? AND expires>? RETURNING *',await digest(u.searchParams.get('state')||''),id,Date.now())
+ if(!link||!u.searchParams.get('code'))return page('Вход отменён','Вернитесь в Echo и попробуйте ещё раз.')
+ const body=new URLSearchParams({grant_type:'authorization_code',code:u.searchParams.get('code'),redirect_uri:p.redirect,code_verifier:link.verifier,client_id:p.client})
+ const headers={}
+ if(p.spotify)headers.Authorization='Basic '+btoa(p.client+':'+p.secret)
+ else body.set('client_secret',p.secret)
+ // Deezer uses its own server-to-server exchange and does not support PKCE.
+ const res=id==='deezer'
+   ? await fetch(p.exchange+'?'+new URLSearchParams({app_id:p.client,secret:p.secret,code:body.get('code'),output:'json'}),{redirect:'error'})
+   : await fetch(p.exchange,{method:'POST',headers,body,redirect:'error'})
+ if(!res.ok)return page('Вход не завершён','Проверьте разрешения в сервисе и повторите вход из Echo.')
+ const token=await res.json()
+ check(typeof token.access_token==='string'&&token.access_token,'Сервис отклонил вход')
+ await run('INSERT OR IGNORE INTO connections(session,provider,access,expires) VALUES(?,?,?,?)',link.session,id,token.access_token,Date.now()+1000*Math.min(3600,Number(token.expires_in||token.expires)||3600))
+ return page('Готово','Вернитесь в Echo, чтобы выбрать плейлист.<p><a href="echoplayer://services">Открыть Echo на iPhone</a></p>')
+}
+async function connect(path,env,u,sid,data,first,run){
+ const id=data.provider, p=provider(id,env,u.origin)
+ check(p.client&&p.secret,'Сервис пока не подключён. Можно перенести файл плейлиста.',503)
+ if(path==='/oauth/start'){
+    const state=nonce(),verifier=nonce()
+    const challenge=btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(verifier))))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
+    await run('INSERT OR REPLACE INTO connections(session,provider,state,verifier,expires) VALUES(?,?,?,?,?)',sid,id,await digest(state),verifier,Date.now()+600000)
+    const query=id==='deezer'
+      ? {app_id:p.client,redirect_uri:p.redirect+'?state='+state,perms:p.scope}
+      : {client_id:p.client,redirect_uri:p.redirect,response_type:'code',state,code_challenge:challenge,code_challenge_method:'S256'}
+    if(id!=='deezer'&&p.scope)query.scope=p.scope
+    if(id==='youtube')query.prompt='select_account'
+    if(p.spotify)query.show_dialog='true'
+    return json({url:p.auth+'?'+new URLSearchParams(query)})
+ }
+ if(path==='/oauth/stop'){
+    await run('DELETE FROM connections WHERE session=? AND provider=?',sid,id)
+    return json()
+ }
+ const link=await first('SELECT access FROM connections WHERE session=? AND provider=? AND expires>?',sid,id,Date.now())
+ check(link?.access,'Войдите в сервис повторно',403)
+ const headers={Authorization:'Bearer '+link.access}
+ if(path==='/oauth/play'){
+    check(p.spotify&&/^spotify:track:[A-Za-z0-9]{22}$/.test(data.uri))
+    const result=await fetch('https://api.spotify.com/v1/me/player/play',{method:'PUT',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({uris:[data.uri]})})
+    check(result.ok,'Нужен Spotify Premium и активное устройство Spotify Connect')
+    return json()
+ }
+ check(['/oauth/lists','/oauth/items'].includes(path))
+ const list=data.list
+ check(!list||/^[\w-]{1,120}$/.test(list))
+ if(id==='deezer'||id==='soundcloud'){
+   const sc=id==='soundcloud'
+   check(!list||/^\d+$/.test(list))
+   const base=sc?'https://api.soundcloud.com':'https://api.deezer.com'
+   const endpoint=list?'/playlists/'+list+'/tracks':'/me/playlists'
+   const path=sc?endpoint:endpoint.replace('/playlists/','/playlist/')
+   const result=[]
+   for(let page=0;page<10;page++){
+     const url=new URL(base+path)
+     url.searchParams.set(sc?'offset':'index',String(page*50))
+     url.searchParams.set('limit','50')
+     if(!sc)url.searchParams.set('access_token',link.access)
+     const response=await fetch(url,{headers:sc?{Authorization:'OAuth '+link.access}:{},redirect:'error'})
+     check(response.ok,'Сервис не открыл библиотеку. Проверьте разрешения.',422)
+     const data=await response.json()
+     const items=sc?(data.collection||data):data.data
+     check(Array.isArray(items)&&!data.error,'Сервис не открыл библиотеку. Войдите повторно.',422)
+     for(const t of items){
+       if(!t?.title)continue
+       if(!list)result.push({id:String(t.id),title:t.title})
+       else {
+         const artist=sc?(t.publisher_metadata?.artist||t.user?.username):t.artist?.name
+         if(artist)result.push({artist,title:t.title})
+       }
+     }
+     if(items.length<50||(!sc&&!data.next))break
+   }
+   return json(result)
+ }
+ let next='',out=[]
+ do {
+   const spotifyPath=list?'playlists/'+list+'/items':'me/playlists'
+   const youtubePath=list?'playlistItems?part=snippet&playlistId='+list:'playlists?part=snippet&mine=true'
+   const url=p.spotify?'https://api.spotify.com/v1/'+spotifyPath+'?limit=50&offset='+out.length:
+    'https://www.googleapis.com/youtube/v3/'+youtubePath+'&maxResults=50&pageToken='+encodeURIComponent(next)
+   let res=await fetch(url,{headers})
+   if(p.spotify&&list&&res.status===404)res=await fetch(url.replace('/items?','/tracks?'),{headers})
+   check(res.ok,'Сервис не открыл этот плейлист. Проверьте доступ или повторите вход.',422)
+   const obj=await res.json()
+   for(const item of obj.items||[]){
+     if(!list)out.push(item&&{id:item.id,title:item.name||item.snippet?.title})
+     else if(p.spotify){
+       const t=item?.item||item?.track
+       out.push(t&&{artist:t.artists?.[0]?.name,title:t.name,uri:t.uri})
+     }else{
+       const t=item.snippet
+       const parts=t.title.split(/ [—–-] /)
+       out.push({artist:parts.length>1?parts.shift():(t.videoOwnerChannelTitle||'').replace(/ - Topic$/,''),title:parts.join(' - ')})
+     }
+   }
+   next=p.spotify?obj.next:obj.nextPageToken
+   if(!obj.items?.length)break
+ }while(next&&out.length<500)
+ return json(out.filter(t=>t?.title&&(list?t.artist:t.id)))
+}

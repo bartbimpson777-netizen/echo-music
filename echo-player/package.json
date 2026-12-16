@@ -1,0 +1,44 @@
+{
+  "name": "echo-player",
+  "version": "0.6.0",
+  "repository": "github:bartbimpson777-netizen/Jajehejdjs",
+  "description": "Лёгкий плеер для Яндекс Музыки и локальных файлов",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "dependencies": {
+    "hls.js": "^1.5.0",
+    "music-metadata": "^11.0.0",
+    "soundtouchjs": "0.3.0"
+  },
+  "devDependencies": {
+    "electron": "^38.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "local.echoplayer",
+    "productName": "Echo Player",
+    "files": [
+      "src/**",
+      "renderer/**",
+      "node_modules/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Audio"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.music"
+    }
+  },
+  "author": "Echo Player",
+  "homepage": "https://github.com/bartbimpson777-netizen/jajehejdjs"
+}

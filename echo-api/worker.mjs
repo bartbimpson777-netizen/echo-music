@@ -36,7 +36,7 @@ async function route(req,env) {
     check(entry.count<=max,'Слишком много попыток. Попробуйте позже',429)
  }
  if(req.method==='OPTIONS')return new Response(null,{headers:cors})
- if(path==='/')return page('Музыка<br>на своей орбите','Соберите свою коллекцию, откройте новые релизы и делитесь треками с друзьями в Echo.<p><a href="https://github.com/bartbimpson777-netizen/Jajehejdjs/releases/tag/echo-player-ios-latest">iPhone и iPad</a><a href="https://github.com/bartbimpson777-netizen/Jajehejdjs/releases/tag/echo-player-latest">Windows и Linux</a></p>')
+ if((req.method==="GET"||req.method==="HEAD")&&typeof siteAsset==="function"){const asset=siteAsset(path,req);if(asset)return asset}
  if(path==='/health')return json({echo:7,db:!!(await first('SELECT 1 FROM users LIMIT 1')||env.DB),bucket:!!env.BUCKET})
  if(/^\/media\/[a-f0-9]{64}$/.test(path)) {
     const key=path.slice(7), head=await env.BUCKET.head(key)

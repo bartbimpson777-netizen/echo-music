@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090909">
+<title>Echo Player — музыка на iOS, Windows и Linux</title>
+<meta name="description" content="Скачайте Echo Player. Слушайте музыку, открывайте новые релизы, читайте тексты и обменивайтесь треками с друзьями.">
+<meta property="og:image" content="https://echo-music-bart.roamingchime16.chatgpt.site/echo.jpg">
+<link rel="icon" href="mark.png">
+<style>
+:root{color-scheme:dark;--ink:#f7f6f4;--muted:#bdbab8;--hot:#ff8967;--edge:#ffffff24}
+*{box-sizing:border-box}
+html{background:#090909;color:var(--ink);font:100%/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;scroll-behavior:smooth}
+body,h1,h2,p,figure{margin:0}
+a,button{color:inherit;text-decoration:none;font:inherit;transition:color .16s,background-color .16s,transform .16s}
+button{border:none;cursor:pointer}
+:focus-visible{outline:3px solid var(--hot);outline-offset:5px}
+.wrap{margin:auto}
+.links,footer,.brand,.select,.options a{display:flex;align-items:center}
+header,footer,.options a{justify-content:space-between}
+.brand img{width:40px;height:40px;border-radius:10px}
+h1,h2{font-weight:550;letter-spacing:-.065em;line-height:1.01;text-wrap:balance}
+h2{font-size:clamp(2.5rem,4.6vw,4.75rem)}
+#tour{padding-top:76px}
+.select{gap:8px;margin:32px 0 24px;flex-wrap:wrap}
+.select button{padding:12px 20px;background:#1c1b1b;color:var(--muted);border-radius:32px}
+.select [aria-pressed=true]{color:#101010;background:var(--ink)}
+figure img{display:block;width:100%;border-radius:20px;outline:1px solid #ffffff21;outline-offset:-1px}
+figcaption{font-size:1.125rem;margin:20px 0 0;color:var(--muted);min-height:3em;max-width:760px}
+#download{display:grid;grid-template-columns:1fr 1fr;gap:64px;padding:128px 0 112px}
+.lede{font-size:1.125rem;color:var(--muted)}
+.options a{padding:20px 4px;gap:20px;border-top:1px solid var(--edge)}
+.options a:last-child{border-bottom:1px solid var(--edge)}
+.options strong{font-size:1.5rem;font-weight:500;letter-spacing:-.03em}
+.options span{color:var(--hot);font-weight:500;white-space:nowrap}
+.options small{display:block;color:var(--muted);font-size:1rem}
+details{padding:16px 0;max-width:32rem}
+summary{cursor:pointer;padding:8px 0;color:var(--hot)}
+details p{color:var(--muted)}
+footer{border-top:1px solid var(--edge);padding:32px 0;gap:16px;flex-wrap:wrap;color:var(--muted)}
+footer a{padding:8px 0}
+@media(hover:hover){.links a:hover,footer a:hover,.options a:hover{color:var(--hot)}.select button[aria-pressed=false]:hover{background:#302f2f;color:white}}
+button:active,.cta:active{transform:scale(.98)}
+@media(max-width:760px){
+ figure img{border-radius:12px}figcaption{font-size:1rem}
+ #download{grid-template-columns:1fr;padding:72px 0;gap:24px}
+ .options a{gap:8px}.options small{font-size:.94rem}
+ footer{font-size:.9375rem}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+:root{--hot:#ff9475;--ink:#f5f5f7;--muted:#aaaab0;--ease:cubic-bezier(.2,.7,.25,1)}
+html{background:#000;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Arial,sans-serif;scroll-padding-top:64px}
+.wrap{width:min(88%,1120px)}
+header{display:block;position:sticky;top:0;height:60px;background:#000e;backdrop-filter:blur(20px);border-bottom:1px solid #ffffff1c;z-index:4}
+.bar{display:flex;align-items:center;justify-content:space-between;height:100%}
+.brand{display:flex;font-size:1.375rem;gap:6px;letter-spacing:-.045em}
+.brand img{width:32px;height:32px}
+.links{gap:28px;font-size:.94rem}
+.links a{color:#d3d3d6}
+#download .lede{margin-top:16px}.links .cta{border-radius:999px;color:#101011;background:var(--ink);padding:7px 18px;font-size:.94rem;font-weight:500}
+.hero{padding:clamp(48px,7vh,88px) 0 0;display:block;min-height:0;background:none}
+.intro{text-align:center;margin-bottom:clamp(32px,5vh,60px);animation:arrive .75s var(--ease) both}
+h1{font-weight:600;letter-spacing:-.067em;font-size:clamp(4rem,7.2vw,7.5rem);line-height:1.04}
+.intro p{font-size:clamp(1.125rem,1.85vw,1.75rem);letter-spacing:-.026em;color:#b5b5ba;margin-top:12px}
+.player{isolation:isolate;max-width:100%;overflow:hidden;position:relative;display:flex;align-items:center;aspect-ratio:2.12;min-height:390px;max-height:64vh;border-radius:32px;width:100%;background:#111;animation:arrive .9s .1s var(--ease) both}
+.player:after{content:"";position:absolute;inset:0;pointer-events:none;border:1px solid #ffffff24;border-radius:inherit}
+.scenery,.scenery img,.scenery:after{position:absolute;inset:0;height:100%;width:100%;z-index:-1}
+.scenery{transform:scale(var(--zoom,1.001))}
+.scenery img{object-fit:cover;object-position:center 44%;opacity:0;transition:opacity .65s var(--ease),transform .9s var(--ease);transform:scale(1.04)}
+.scenery img:not(:first-child){width:74%;left:auto;object-position:center 64%;mask-image:linear-gradient(90deg,transparent,#000 42%)}
+.scenery img.chosen{opacity:1;transform:scale(1)}
+.scenery:after{content:"";background:linear-gradient(90deg,#0007,transparent 78%)}
+.transport{margin-left:8%;width:32%;min-width:280px}
+.now{display:flex;align-items:center;gap:10px;color:#dbdbde;font-size:1rem;letter-spacing:-.015em}
+.meters{display:flex;gap:3px;align-items:center;height:20px}
+.meters i{width:3px;height:14px;border-radius:2px;background:var(--hot);transform:scaleY(.55)}
+.meters i:nth-child(2){height:24px;animation-delay:-.4s}
+.meters i:nth-child(3){height:32px;animation-delay:-.7s}
+.meters i:nth-child(4){height:22px;animation-delay:-.15s}
+.meters i:last-child{height:12px;animation-delay:-.58s}
+.playing .meters i{animation-name:meter;animation-duration:.74s;animation-iteration-count:infinite;animation-direction:alternate}
+#track{font-size:clamp(2.75rem,4.35vw,4.375rem);letter-spacing:-.045em;line-height:1.12;margin:12px 0 20px}
+#seek{display:block;appearance:none;height:32px;width:100%;margin:0;cursor:pointer;background:linear-gradient(90deg,#fff var(--fill,0%),#ffffff47 0) center / 100% 4px no-repeat}
+#seek::-webkit-slider-thumb{appearance:none;width:14px;height:14px;background:white;border-radius:50%}
+#seek::-moz-range-thumb{width:14px;height:14px;border:0;background:white;border-radius:50%}
+.times,.buttons{display:flex;align-items:center;justify-content:space-between}
+.times{color:#cacacd;font-size:.875rem;font-variant-numeric:tabular-nums;line-height:1}
+.buttons{justify-content:center;margin-top:24px;gap:24px}
+.buttons button{width:48px;height:48px;display:grid;place-items:center;padding:0;background:none;color:#fff;border-radius:50%}
+.buttons svg{width:30px;height:30px;fill:currentColor}
+#play{background:white;color:black;width:68px;height:68px}
+.playing .play,.pause{display:none}
+.playing .pause{display:block}
+.buttons button:active{transform:scale(.92)}
+#error{font-size:14px}
+#tour{padding-top:clamp(96px,13vw,176px)}
+#tour h2,#download h2{font-weight:600;letter-spacing:-.05em}
+.select{background:#1b1b1d;border-radius:36px;width:fit-content;padding:4px;gap:0}
+.select button{background:transparent;border-radius:30px;padding:10px 20px}
+.select button[aria-pressed=true]{background:#f5f5f7;color:#151515}
+figcaption{color:#bdbdc2;letter-spacing:-.015em}
+#download{padding:clamp(96px,13vw,176px) 0}
+#download .options span,summary{color:#f5f5f7}
+#download .options a:hover span{color:var(--hot)}
+footer{font-size:.9375rem}
+@keyframes arrive{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes meter{0%{transform:scaleY(.25)}45%{transform:scaleY(.72)}100%{transform:scaleY(.38)}}
+@media(hover:hover){.links .cta:hover{background:#ddd;color:#000}.buttons button:hover{background:#ffffff1a}#play:hover{background:#e0e0e0}}
+@media(max-width:760px){
+ .wrap{width:90%}.links{gap:16px}.links a:first-child{display:block}.links .cta{padding:6px 14px}
+ .hero{padding-top:48px}h1{font-size:clamp(3rem,13vw,4.75rem)}
+ .intro p{font-size:clamp(1rem,4.3vw,1.375rem)}.intro{margin-bottom:28px}
+ .player{aspect-ratio:.82;min-height:426px;max-height:600px;align-items:flex-end;border-radius:24px}
+ .scenery img,.scenery img:not(:first-child){width:100%;mask-image:none;object-position:80% center}
+ .scenery img:not(:first-child){object-position:50% 60%}
+ .scenery:after{background:linear-gradient(transparent 24%,#0006 44%,#09090afc 97%)}
+ .transport{margin:0 auto 28px;width:82%;min-width:0;text-align:center}.now{justify-content:center;font-size:.94rem}
+ #track{font-size:2.25rem;margin:8px 0}
+ .buttons{margin-top:16px;gap:20px}#play{width:60px;height:60px}
+ .select button{font-size:.94rem;padding:10px 14px}
+ #tour{padding-top:80px}#download{padding:80px 0}
+}
+@media(max-width:380px){.links a:first-child{display:none}.select button{padding-inline:10px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap bar"><a class="brand" href="#top" aria-label="Echo, в начало"><img src="mark.png" alt="">Echo</a>
+<nav class="links"><a href="#tour">Обзор</a><a href="https://github.com/bartbimpson777-netizen/echo-music">GitHub</a><a href="#download" class="cta">Скачать</a></nav></div></header>
+<main>
+<section id="top" class="hero wrap">
+<div class="intro"><h1>Echo Player</h1>
+<p>Музыка на iPhone, Windows и Linux.</p></div>
+<div class="player" role="group" aria-label="Демоплеер">
+<div class="scenery" aria-hidden="true">
+<img class="chosen" alt="" src="echo.jpg" fetchpriority="high"><img alt="" src="cover0.jpg"><img alt="" src="cover1.jpg">
+</div>
+<div class="transport">
+<div class="now"><span class="meters" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Демо Echo</div>
+<div aria-live="polite"><h2 id="track">Орбита</h2></div>
+<div class="rail"><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Позиция трека">
+<div class="times"><span id="position">0:00</span><span id="duration">0:20</span></div></div>
+<div class="buttons">
+<button id="prev" aria-label="Предыдущий трек"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 6h3v20H6zM26 6.8q0-2-2-.6L11 15q-1.5 1 0 2l13 8.8q2 1.4 2-.6Z"/></svg></button>
+<button id="play" aria-label="Слушать"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="play" d="M8 6q0-3 3-1.5l16 10q2.5 1.5 0 3l-16 10Q8 29 8 26Z"/><path class="pause" d="M7 6q0-1 1-1h5q1 0 1 1v20q0 1-1 1H8q-1 0-1-1ZM18 6q0-1 1-1h5q1 0 1 1v20q0 1-1 1h-5q-1 0-1-1Z"/></svg></button>
+<button id="next" aria-label="Следующий трек"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M23 6h3v20h-3zM6 6.8q0-2 2-.6L21 15q1.5 1 0 2L8 25.8q-2 1.4-2-.6Z"/></svg></button>
+</div>
+<output id="error"></output>
+<audio id="demo" src="demo0.mp3" preload="none"></audio>
+</div>
+</div>
+</section>
+<section class="wrap" id="tour">
+<h2>Внутри Echo</h2>
+<div class="select" role="group" aria-label="Экраны приложения">
+<button data-id="home" aria-pressed="true">Главная</button>
+<button data-id="poster" aria-pressed="false">Плеер</button>
+<button data-id="artist" aria-pressed="false">Артист</button>
+</div>
+<figure>
+<img width="1360" height="900" style="height:auto" id="screen" src="home.jpg" alt="Главная Echo с рекомендациями и Орбитой" loading="lazy">
+<figcaption aria-live="polite">Выберите настроение в «Орбите». Новые рекомендации появятся над плеером.</figcaption>
+</figure>
+</section>
+<section class="wrap" id="download">
+<div><h2>Скачать Echo</h2><p class="lede">Версия 0.7.0</p>
+<details><summary>Как установить на iPhone?</summary><p>Скачайте IPA и подпишите файл своим Apple ID через AltStore или Sideloadly на компьютере. Установить эту сборку напрямую из Safari нельзя.</p></details>
+</div>
+<div class="options">
+<a href="https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-ios-latest/EchoPlayer.ipa"><div><strong>iPhone и iPad</strong><small>iOS 16+ · нужна подпись</small></div><span>Скачать IPA</span></a>
+<a href="https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player.Setup.0.7.0.exe"><div><strong>Windows</strong><small>Установщик</small></div><span>Скачать EXE</span></a>
+<a href="https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player-0.7.0.AppImage"><div><strong>Linux</strong><small>Разрешите запуск файла</small></div><span>AppImage</span></a>
+</div></section>
+</main>
+<footer class="wrap"><a href="#top">Echo Player</a><a href="https://github.com/bartbimpson777-netizen/echo-music/issues">Сообщить об ошибке</a></footer>
+<script>
+const byId=id=>document.getElementById(id);
+const demo=byId('demo'),seek=byId('seek'),player=document.querySelector('.player');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const tracks=[['Орбита',20],['Север',24],['По ночам',17.14]];
+let index=0;
+const time=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+function update(){
+ const full=demo.duration||tracks[index][1],pos=demo.currentTime;
+ seek.value=Math.min(1000,pos/full*1000);
+ seek.style.setProperty('--fill',seek.value/10+'%');
+ byId('position').textContent=time(pos);
+ byId('duration').textContent=time(full);
+ seek.setAttribute('aria-valuetext',time(pos)+' из '+time(full));
+}
+function toggle(){
+ byId('error').textContent='';
+ if(!demo.paused)return demo.pause();
+ demo.play().catch(e=>{if(e.name!=='AbortError')byId('error').textContent='Не удалось загрузить демо. Попробуйте ещё раз.'});
+}
+function change(step){
+ const playing=!demo.paused||demo.ended;
+ index=(index+step+tracks.length)%tracks.length;
+ demo.pause();
+ demo.src='demo'+index+'.mp3';
+ demo.load();
+ byId('track').textContent=tracks[index][0];
+ document.querySelectorAll('.scenery img').forEach((img,i)=>img.classList.toggle('chosen',i===index));
+ if(!reduced.matches)byId('track').animate([{opacity:.1,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:340,easing:'ease-out'});
+ update();if(playing)toggle();
+}
+byId('play').onclick=toggle;
+byId('prev').onclick=()=>change(-1);
+byId('next').onclick=()=>change(1);
+for(const event of ['loadedmetadata','timeupdate'])demo.addEventListener(event,update);
+for(const event of ['play','pause'])demo.addEventListener(event,()=>{
+ player.classList.toggle('playing',!demo.paused);
+ byId('play').setAttribute('aria-label',demo.paused?'Слушать':'Пауза');
+});
+demo.onended=()=>change(1);
+seek.oninput=()=>{
+ demo.currentTime=Number(seek.value)/1000*(demo.duration||tracks[index][1]);
+ update();
+};
+if('IntersectionObserver' in window){
+ const observer=new IntersectionObserver(entries=>{
+   for(const entry of entries)if(entry.isIntersecting){
+     observer.unobserve(entry.target);
+     if(!reduced.matches)entry.target.animate([{opacity:.05,transform:'translateY(28px)'},{opacity:1,transform:'none'}],{duration:650,easing:'cubic-bezier(.2,.7,.25,1)'});
+   }
+ },{threshold:.08});
+ for(const section of document.querySelectorAll('#tour,#download'))observer.observe(section);
+}
+let frame=0;
+function parallax(){
+ frame=0;
+ const y=Math.min(scrollY,innerHeight);
+ player.style.setProperty('--zoom',reduced.matches?1:1+Math.max(0,y)/innerHeight*.055);
+}
+addEventListener('scroll',()=>{if(!frame&&!reduced.matches)frame=requestAnimationFrame(parallax)},{passive:true});
+reduced.addEventListener('change',parallax);
+
+const screens={
+ home:['Главная Echo с рекомендациями и Орбитой',document.querySelector('figcaption').textContent],
+ poster:['Полноэкранный плеер с обложкой','Включите «Постер» для клипов на весь экран или откройте текст песни с подсветкой слов.'],
+ artist:['Профиль исполнителя, последние релизы и популярные треки','Нажмите на имя артиста в плеере, чтобы увидеть его релизы и популярные треки.']
+};
+const buttons=document.querySelectorAll('[data-id]');
+for(const button of buttons)button.addEventListener('click',()=>{
+ const id=button.dataset.id;
+ for(const item of buttons)item.setAttribute('aria-pressed',String(button===item));
+ const image=document.getElementById('screen');
+ if(!reduced.matches)image.animate([{opacity:.35,transform:'scale(.992)'},{opacity:1,transform:'scale(1)'}],{duration:400,easing:'ease-out'});
+ image.src=id+'.jpg';image.alt=screens[id][0];
+ document.querySelector('figcaption').textContent=screens[id][1];
+});
+</script>
+</body>
+</html>

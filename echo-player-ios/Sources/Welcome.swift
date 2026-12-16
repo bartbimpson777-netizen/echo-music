@@ -7,7 +7,6 @@ struct Welcome: View {
     @AppStorage("echo.welcome6") var finished = false
     @State private var link: Source?
     @State private var step = 0
-    @State private var spinning = false
     struct Source: Identifiable {
         let id:String
         let name:String
@@ -38,15 +37,15 @@ struct Welcome: View {
             if step < 2 {
             Spacer(minLength:0)
             ZStack {
-                OrbitLines().opacity(0.7)
+
                 if step == 1 {
                     ZStack {
                         if look.layout == "poster" {
-                            Image("Brand").resizable().scaledToFill().frame(width:145,height:212).clipped()
+                            Image("Orbit").resizable().scaledToFill().frame(width:145,height:212,alignment:.trailing).clipped()
                         } else if look.layout == "card" { Color(white:0.065) }
                         else { Aurora() }
                         VStack {
-                            if look.layout != "poster" { Image("Brand").resizable().frame(width:116,height:116).cornerRadius(14) }
+                            if look.layout != "poster" { Image("Orbit").resizable().scaledToFill().frame(width:116,height:116,alignment:.trailing).clipped().cornerRadius(14) }
                             Spacer(minLength:8)
                             Capsule().frame(height:3)
                             HStack(spacing:16) {
@@ -57,9 +56,10 @@ struct Welcome: View {
                         }.padding(14)
                     }.frame(width:145,height:212).clipShape(RoundedRectangle(cornerRadius:20))
                 } else {
-                    Image("Brand").resizable().frame(width:130,height:130).clipShape(RoundedRectangle(cornerRadius:30))
-                        .rotationEffect(.degrees(spinning && !reduce && look.motion ? 5 : -5))
-                        .animation(.easeInOut(duration:2.4).repeatForever(autoreverses:true),value:spinning)
+                    Image("Orbit").resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:20))
+                        .overlay(alignment:.bottomLeading) {
+                            Text("Echo").font(.system(size:42,weight:.semibold)).padding(20)
+                        }
                 }
             }.frame(maxHeight:285).id(step).transition(.scale(scale:0.9).combined(with:.opacity))
             Spacer(minLength:0)
@@ -126,7 +126,7 @@ struct Welcome: View {
             }
         }
         .animation(reduce ? nil : .spring(response:0.48,dampingFraction:0.86),value:step)
-        .animation(reduce ? nil : .easeInOut,value:look.layout).onAppear { spinning = true }
+        .animation(reduce ? nil : .easeInOut,value:look.layout)
     }
 }
 

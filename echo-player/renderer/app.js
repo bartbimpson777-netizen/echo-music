@@ -82,7 +82,7 @@ function preloadNext(){
   }
 }
 function promoteStandby(index){
-  if(!standby||standby.failed||spare.error||!spare.src||standby.i!==index||standby.t!==S.queue[index])return false;
+  if(!standby||standby.failed||spare.error||(!spare.src&&!standby.hls)||standby.i!==index||standby.t!==S.queue[index])return false;
   audio.pause();
   const slot=standby;
   standby=null;
@@ -149,10 +149,11 @@ const loadHls = () => hlsPromise || (hlsPromise = new Promise((res) => {
   document.head.appendChild(s);
 }));
 
-async function setSource({ url, kind }) {
+async function setSource({ url, kind },token) {
   if (P.hls) { P.hls.destroy(); P.hls = null; }
   if (kind === 'hls') {
     const Hls = await loadHls();
+    if(token!==P.token)return;
     if (Hls && Hls.isSupported()) {
       const h = new Hls({ enableWorker: false, maxBufferLength: 30, maxMaxBufferLength: 60 });
       P.netRetry = 0;
@@ -212,7 +213,7 @@ async function playIndex(i) {
     const src=await sourceFor(t);
     if (token !== P.token) return;
     if (t._via === 'sc') $('#badge').textContent = (S.mode === 'wave' ? 'Орбита · ' : '') + 'SoundCloud (замена)';
-    await setSource(src);
+    await setSource(src,token);
     if (token !== P.token) return;
     await audio.play();
   } catch (e) {

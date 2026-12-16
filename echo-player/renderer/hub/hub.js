@@ -23,6 +23,7 @@
     try{response=await fetch(api+path,{headers,method:data||blob?'POST':'GET',body:blob||(data?JSON.stringify(data):undefined),credentials:'omit'})}
     catch {throw Error('Нет связи с Echo. Проверьте подключение и повторите.')}
     const result=await response.json().catch(()=>({error:'Сервис временно недоступен'}));
+    if(headers['X-Echo-Session']&&headers['X-Echo-Session']!==session)throw Error('Аккаунт изменился');
     if(response.status===401&&session){session='';me=null;send('session','');auth(false)}
     if(!response.ok||result.error)throw Error(result.error||'Ошибка запроса');
     return result;
@@ -84,6 +85,9 @@
   async function photo(blob){
     if(!blob)return;
     const target=pending, owner=draft;
+    const submit=el('form button[type=submit],form button:not([type])');
+    if(submit)submit.disabled=true;
+    try{
     if(blob.size>6*1024*1024)throw Error('Выберите файл меньше 6 МБ');
     note('Загружаем…');
     const result=await request('/photo',null,blob);
@@ -92,6 +96,7 @@
     if(target==='cover'&&el('#releaseImage')){
       el('#releaseImage').src=media(result.id);el('#releaseImage').hidden=false;
     }else preview();note('Сохраните изменения');
+    }finally{if(submit)submit.disabled=false}
   }
   function friendList(){
     return contacts.map(p=>`<div>${row(p)}
@@ -146,7 +151,7 @@
       <form data-form="chat" data-name="${name}"><div id="sendTrack"></div><div class="line">${field('text','Сообщение','text','required maxlength="1000" autocomplete="off"')}<button class="hot tiny" aria-label="Отправить">↑</button></div></form>`,'friends');
     fitChat();renderShare(name);
     const box=el('.chatlog'), user=me.handle, entries=new Map(), outbox=new Map();
-    let cursor=0, reading=false;
+    let cursor=0, reading=false, initialized=false;
     function draw(force=false){
       if(!box.isConnected)return;
       const bottom=force||box.scrollHeight-box.scrollTop-box.clientHeight<64;
@@ -181,14 +186,14 @@
       try{
         const {streak,messages}=await request('/chat?to='+name+'&after='+cursor);
         if(!box.isConnected)return;
-        const initial=!cursor;
+        const initial=!initialized;initialized=true;
         if(streak!==undefined)el('#streak').textContent=streak?'Серия · '+streak+' дн.':'Напишите друг другу, чтобы начать серию';
         if(!initial&&!messages.length)return;
         for(const m of messages){accept(m);cursor=Math.max(cursor,m.id)}
         draw(initial);
       }finally{reading=false}
     }
-    timer=setInterval(()=>attempt(read),1500);await read();
+    timer=setInterval(()=>read().catch(e=>{if(box.isConnected)note(e.message)}),1500);await read();
   }
   let records=[];
   async function studio(index){

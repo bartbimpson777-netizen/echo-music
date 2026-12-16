@@ -257,7 +257,7 @@
     const titles=['Это Echo','Твой плеер','Твоя музыка'];
     const copy=['Собирай музыку, открывай новые релизы и делись треками с друзьями.','Выбери вид и цвет. Всё можно изменить позже.','Выбери сервис. Чтобы сохранить подключение, сначала войди в Echo.'];
     intro.innerHTML=`<article><div class="steps">${[0,1,2].map(n=>'<i class="'+(step===n?'chosen':'')+'"></i>').join('')}</div>
-      <div ${step===2?'hidden':''} class="demo ${step===1?theme.layout:'brand'}"><img src="brand.png" alt="Echo">${step===1?'<div>'+ic('prev')+ic('play')+ic('next')+'</div>':''}</div>
+      <div ${step===2?'hidden':''} class="demo ${step===1?theme.layout:'brand'}"><img src="orbit.jpg" alt="Echo">${step===1?'<div>'+ic('prev')+ic('play')+ic('next')+'</div>':''}</div>
       <h2>${titles[step]}</h2><p>${copy[step]}</p>
       ${step===1?'<div class="choices">'+['card','poster','gradient'].map((m,i)=>'<button data-layout="'+m+'" aria-pressed="'+(theme.layout===m)+'">'+['Карточка','Постер','Градиент'][i]+'</button>').join('')+'</div><div class="choices">'+palettes.map(([a,b],i)=>'<button aria-label="Палитра '+(i+1)+'" style="background:linear-gradient(120deg,'+a+','+b+')" data-tone="'+i+'"></button>').join('')+'</div>':''}
       ${step===2?action('join','Мой аккаунт Echo')+Object.entries({yandex:'Яндекс Музыка',spotify:'Spotify',youtube:'YouTube Music',soundcloud:'SoundCloud',deezer:'Deezer'}).map(([v,n])=>action('join-'+v,n)).join('')+action('bring','Перенести из файла'):''}

@@ -23,6 +23,11 @@
     if(!clip&&t.source==='ym'&&S.user){
       const details=await api.ym('tracksByIds',[t.id]);
       clip=details.find(r=>r.id===t.id)?.clip;
+      if(!clip&&t.artist&&t.title&&active===t){
+        const search=await api.ym('search',t.artist+' '+t.title);
+        const key=s=>s.trim().normalize('NFKC').toLowerCase().replace(/\s+/g,' ');
+        clip=search.tracks.find(r=>r.clip&&key(r.title)===key(t.title)&&key(r.artist)===key(t.artist))?.clip;
+      }
     }
     if(t.source==='echo'){
       clip ||= echoTracks.find(r=>r.id===t.id)?.clip;

@@ -53,6 +53,13 @@ struct TrackVideo:View {
             var raw=track.clip
             if raw==nil && !track.independent && p.user != nil {
                 raw=try? await p.api.tracks([track.id]).first(where:{$0.id==track.id})?.clip
+                if raw==nil, !track.title.isEmpty, !track.artist.isEmpty, !Task.isCancelled,
+                   let result=try? await p.api.search(track.artist+" "+track.title) {
+                    raw=result.tracks.first {
+                        $0.clip != nil && $0.title.caseInsensitiveCompare(track.title) == .orderedSame &&
+                        $0.artist.caseInsensitiveCompare(track.artist) == .orderedSame
+                    }?.clip
+                }
             }
             if raw==nil && track.id.hasPrefix("echo:") {
                 let list=await EchoSong.catalog()

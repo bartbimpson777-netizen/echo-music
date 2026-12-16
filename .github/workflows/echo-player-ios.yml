@@ -7,9 +7,11 @@ on:
         description: macOS runner
         type: choice
         options:
+          - macos-latest
+          - macos-26-intel
           - macos-15
           - macos-15-intel
-        default: macos-15
+        default: macos-latest
   push:
     paths:
       - 'echo-player-ios/**'
@@ -18,7 +20,7 @@ on:
 
 jobs:
   build:
-    runs-on: ${{ inputs.mac || 'macos-15' }}
+    runs-on: ${{ inputs.mac || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
 

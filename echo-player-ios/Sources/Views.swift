@@ -16,13 +16,19 @@ struct CoverView: View {
     var round = false
 
     var body: some View {
-        AsyncImage(url: URL(string: url ?? "")) { phase in
-            if let img = phase.image {
-                img.resizable().scaledToFill()
+        Group {
+            if let url,let local=URL(string:url),local.isFileURL,let art=UIImage(contentsOfFile:local.path) {
+                Image(uiImage:art).resizable().scaledToFill()
             } else {
-                ZStack {
-                    Color.white.opacity(0.08)
-                    Image(systemName: "music.note").foregroundColor(.white.opacity(0.4))
+                AsyncImage(url: URL(string: url ?? "")) { phase in
+                    if let img = phase.image {
+                        img.resizable().scaledToFill()
+                    } else {
+                        ZStack {
+                            Color.white.opacity(0.08)
+                            Image(systemName: "music.note").foregroundColor(.white.opacity(0.4))
+                        }
+                    }
                 }
             }
         }
@@ -144,6 +150,7 @@ struct NowPlayingView: View {
     @State private var quiet = false
     @State private var artist:Track?
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @EnvironmentObject private var downloads:OfflineLibrary
     @State private var dragging = false
     @State private var dragValue = 0.0
 
@@ -205,13 +212,18 @@ struct NowPlayingView: View {
                     Menu {
                         Button("Оформление") { customize = true }
                         Button("Скрыть управление") { quiet = true }
-                        if let t=p.current { AddToMix(track:t) }
+                        if let t=p.current {DownloadAction(track:t);AddToMix(track:t)}
                         if let t = p.current {
                             Button("Закрепить в профиле") { community.pin(t,player:p) }
                         }
                     } label: {
                         Image(systemName: "ellipsis").frame(width: 44, height: 44)
                     }
+                }
+                if let t=p.current,downloads.jobs.contains(t.id) {
+                    HStack{ProgressView().controlSize(.small);Text("Скачиваю…").font(.caption)}
+                } else if !downloads.notice.isEmpty, p.toastText==downloads.notice {
+                    Text(downloads.notice).font(.caption).lineLimit(2)
                 }
                 if lyrics && scene != .background {
                     titles.layoutPriority(1)
@@ -439,6 +451,7 @@ final class TrackListModel: ObservableObject {
 }
 
 struct TrackRow: View {
+    @EnvironmentObject var downloads:OfflineLibrary
     @EnvironmentObject var community: Community
     @EnvironmentObject var p: Player
     var track: Track
@@ -452,6 +465,8 @@ struct TrackRow: View {
                     .font(.footnote).foregroundColor(.white.opacity(0.55)).lineLimit(1)
             }
             Spacer()
+            if downloads.jobs.contains(track.id) {ProgressView().controlSize(.small)}
+            else if downloads.entries.contains(where:{$0.id==track.id}) {Image(systemName:"arrow.down.circle.fill").foregroundColor(.mint).accessibilityLabel("Скачано")}
             if p.liked.contains(track.id) { Image(systemName: "heart.fill").font(.footnote).foregroundColor(Color(red: 1, green: 0.35, blue: 0.48)) }
             Text(fmtTime(track.duration)).font(.caption).foregroundColor(.white.opacity(0.45)).monospacedDigit()
         }
@@ -461,6 +476,7 @@ struct TrackRow: View {
             Button {
                 community.pin(track,player:p)
             } label: { Label("Закрепить в профиле",systemImage:"pin") }
+            DownloadAction(track:track)
             AddToMix(track:track)
             Button { p.enqueueNext(track) } label: { Label("Играть следующим", systemImage: "text.insert") }
             if !track.independent { Button { Task { await p.toggleLike(track) } } label: {
@@ -564,6 +580,7 @@ struct LibraryView: View {
         NavigationStack {
             List {
                 Section("Моя музыка") {
+                    NavigationLink { DownloadsScreen() } label: { Label("Загрузки",systemImage:"arrow.down.circle") }
                     NavigationLink { MyMixes() } label: { Label("Мои плейлисты",systemImage:"square.grid.2x2") }
                     NavigationLink { Hub("catalog") } label: { Label("Релизы Echo",systemImage:"music.note") }
                     NavigationLink { ServicesView() } label: { Label("Сервисы", systemImage: "headphones") }

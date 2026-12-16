@@ -165,7 +165,7 @@
         case 'session':
           if(token!==value){ clearAccount(true); }
           token=value;sharing=false;save('echo.broadcast',false);
-          await api.echoSession?.(value);break;
+          await api.echoSession?.(value);await readDownloads();break;
         case 'avatar':
           $('#avatar').style.background=value?'center / cover url('+host+'/media/'+value+')':'';
           $('#avatar').innerHTML=value?'':ic('user');break;

@@ -10,10 +10,15 @@ function setup(){
  const db=new DatabaseSync(':memory:')
  db.exec(readFileSync(new URL('drizzle/0000_echo.sql',import.meta.url),'utf8'))
  db.exec(readFileSync(new URL('drizzle/0001_cards.sql',import.meta.url),'utf8'))
+ db.exec(readFileSync(new URL('drizzle/0002_mail.sql',import.meta.url),'utf8'))
  const files=new Map()
  const env={
   OWNER_HASH:createHash('sha256').update('test-only').digest('hex'),
-  DB:{prepare(query){
+  DB:{batch:async queries=>{
+    db.exec('BEGIN')
+    try{const result=await Promise.all(queries.map(q=>q.run()));db.exec('COMMIT');return result}
+    catch(e){db.exec('ROLLBACK');throw e}
+  },prepare(query){
     const s=db.prepare(query)
     return {bind(...args){return {
       first:()=>s.get(...args),
@@ -189,4 +194,82 @@ test('artist release cards, video, ownership, public profile',async()=>{
  const artist=await r('/artist?id=bob')
  assert.equal(artist.role,'artist');assert.equal(artist.email,undefined)
  await r('/artist?id=alice','',undefined,404)
+})
+
+function mailbox(t,env){
+ const outbox=[]
+ Object.assign(env,{RESEND_API_KEY:'mail-fixture',MAIL_FROM:'Echo <echo@example.com>'})
+ t.mock.method(globalThis,'fetch',async (url,opts)=>{
+   assert.equal(url,'https://api.resend.com/emails')
+   assert.equal(opts.headers.Authorization,'Bearer mail-fixture')
+   const message=JSON.parse(opts.body)
+   const code=message.text.match(/Код (\d{6})/)[1]
+   outbox.push({...message,code})
+   return Response.json({id:'ok'})
+ })
+ return outbox
+}
+test('mail verification, replay safety and account recovery revoke all sessions and OAuth',async t=>{
+ const {request:r,env,db}=setup()
+ const box=mailbox(t,env)
+ const reg={version:2,login:'alice',password:'test-password',email:'Alice@example.com'}
+ await r('/register','',{...reg,version:1},426)
+ const start=await r('/register','',reg)
+ assert.equal(start.session,undefined)
+ assert.equal(box[0].to[0],'alice@example.com')
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n,0)
+ assert.notEqual(db.prepare('SELECT proof FROM mail_codes').get().proof,box[0].code)
+ await r('/register','',{...reg,...start,login:'bob',code:box[0].code},400)
+ const a=await r('/register','',{...reg,...start,code:box[0].code})
+ assert.ok(a.me.verified)
+ const b=await r('/login','',reg)
+ db.prepare("INSERT INTO connections(session,provider) SELECT id,'spotify' FROM sessions").run()
+ db.exec('DELETE FROM limits')
+ const recovery=await r('/password/request','',{email:reg.email})
+ const reset={...recovery,email:reg.email,code:box[1].code,password:'new-password'}
+ await r('/password/reset','',{...reset,password:'short'},400)
+ await r('/password/reset','',reset)
+ await r('/password/reset','',reset,400)
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM connections').get().n,0)
+ for(const u of [a,b])await r('/me',u.session,undefined,401)
+ await r('/login','',reg,401)
+ await r('/login','',{login:reg.login,password:reset.password})
+})
+test('legacy accounts can verify in profile, reset is private and does not work before verification',async t=>{
+ const {request:r,create,env,db}=setup()
+ const user=await create('anna')
+ assert.equal((await r('/me',user)).verified,false)
+ await r('/password/request','',{email:'anna@example.com'},503)
+ const box=mailbox(t,env)
+ for(const email of ['anna@example.com','no_user@example.com']){
+   const result=await r('/password/request','',{email})
+   assert.equal(result.challenge.length,64)
+ }
+ assert.equal(box.length,0)
+ db.exec('DELETE FROM limits')
+ const data=await r('/email/verify',user,{})
+ await r('/email/verify',user,{...data,code:box[0].code})
+ assert.equal((await r('/me',user)).verified,true)
+ const other=(await r('/people?q=anna',user))[0]
+ assert.equal(other.verified,undefined);assert.equal(other.email,undefined)
+})
+test('expired codes, resend invalidation, wrong attempts and delivery errors',async t=>{
+ const {request:r,env,db}=setup()
+ const out=mailbox(t,env)
+ const reg={version:2,login:'john',email:'john@example.com',password:'test-password'}
+ const issue=()=>{db.exec('DELETE FROM limits');return r('/register','',reg)}
+ const old=await issue()
+ const another=await issue()
+ await r('/register','',{...reg,...old,code:out[0].code},400)
+ const wrong=out[1].code==='000000'?'111111':'000000'
+ for(let i=0;i<5;i++)await r('/register','',{...reg,...another,code:wrong},400)
+ await r('/register','',{...reg,...another,code:out[1].code},400)
+ const next=await issue()
+ db.exec('UPDATE mail_codes SET expires=1')
+ await r('/register','',{...reg,...next,code:out[2].code},400)
+ await r('/register','',reg,429)
+ db.exec('DELETE FROM limits')
+ fetch.mock.mockImplementation(async()=>new Response('',{status:503}))
+ await r('/register','',reg,503)
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM mail_codes').get().n,0)
 })

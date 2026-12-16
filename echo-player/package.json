@@ -1,6 +1,6 @@
 {
   "name": "echo-player",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "repository": "github:bartbimpson777-netizen/echo-music",
   "description": "Музыкальный плеер Echo",
   "main": "src/main.js",

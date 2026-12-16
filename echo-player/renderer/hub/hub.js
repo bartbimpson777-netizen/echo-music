@@ -33,12 +33,59 @@
     note('');
     try{await fn()}catch(e){note(e.message)}finally{if(button)button.disabled=false}
   }
+  let mail=null, cooldown;
+  function mailScreen(kind,fields={},challenge='',message=''){
+    clearInterval(cooldown);
+    mail={kind,fields,challenge};
+    const reset=kind==='reset',verify=kind==='verify';
+    const title=reset?(challenge?'Новый пароль':'Восстановление'):'Подтверждение почты';
+    const tip=challenge?(reset?'Если почта подтверждена в Echo, на неё придёт код.':'Введите код из письма.')+' Он действует 10 минут.':
+      verify?'Подтвердите адрес регистрации, чтобы восстановить пароль при потере доступа.':'Введите почту вашего аккаунта Echo.';
+    paint(title,`<aside>${tip}</aside><form data-form="mail">
+      ${challenge?field('code','Код из 6 цифр','text','required inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"'):
+        reset?field('email','Почта','email','required autocomplete="email"'):''}
+      ${reset&&challenge?field('password','Новый пароль от 8 символов','password','required minlength="8" maxlength="160" autocomplete="new-password"'):''}
+      <button class="hot">${challenge?(reset?'Сменить пароль':'Подтвердить'):'Получить код'}</button>
+      ${challenge?btn('resend','Отправить ещё раз','bare'):''}
+      </form>`,verify?'profile':kind==='join'?'register':'login');
+    if(message)note(message);
+    if(challenge){
+      const button=el('[data-key=resend]'),until=Date.now()+60000;
+      const tick=()=>{
+        const left=Math.ceil((until-Date.now())/1000);
+        if(!button.isConnected||left<=0)clearInterval(cooldown);
+        button.disabled=left>0;
+        button.textContent=left>0?'Повторить через '+left+' с':'Отправить ещё раз';
+      };
+      cooldown=setInterval(tick,1000);tick();
+    }
+  }
+  function signedIn(reply){
+    mail=null;
+    session=reply.session;me=reply.me;sharing=false;send('session',session);
+    return open(page||'profile');
+  }
+  async function sendMail(input={},again=false){
+    const form=el('form');
+    const {kind,fields,challenge}=mail;
+    const confirm=challenge&&!again;
+    const endpoint=kind==='reset'?(confirm?'/password/reset':'/password/request'):kind==='join'?'/register':'/email/verify';
+    const data={...fields,...input};
+    const result=await request(endpoint,confirm?{...data,challenge}:data);
+    if(!form.isConnected)return;
+    if(result.session)return signedIn(result);
+    if(result.changed){auth(false);note('Пароль обновлён. Войдите заново.');return}
+    if(result.verified){mail=null;return open('profile')}
+    mailScreen(kind,data,result.challenge);
+  }
   function auth(signup){
+    mail=null;clearInterval(cooldown);
     paint(signup?'Создать аккаунт':'Войти в Echo',`<aside>${signup?'Выберите уникальный @логин, чтобы друзья могли вас найти.':'Войдите, чтобы общаться с друзьями, оформить профиль и перенести музыку.'}</aside>
       <form data-form="auth">${field('login',signup?'Логин':'Почта или логин','text','required autocapitalize="off" autocomplete="username"')}
       ${signup?field('email','Почта','email','required autocomplete="email"'):''}
       ${field('password','Пароль от 8 символов','password','required minlength="8" autocomplete="'+(signup?'new':'current')+'-password"')}
       <button class="hot">${signup?'Зарегистрироваться':'Войти'}</button></form>
+      ${signup?'':btn('forgot','Забыли пароль?','bare')}
       ${signup?btn('login','Уже есть аккаунт','bare'):btn('register','Создать аккаунт')}
       ${page.startsWith('services')?btn('import','Перенести плейлист из файла'):btn('catalog','Релизы Echo')}${btn('settings','Настройки','bare')}`);
   }
@@ -69,6 +116,7 @@
   const row=p=>btn('person:'+p.handle,face(p)+'<span>'+esc(p.name||p.handle)+'<small>@'+esc(p.handle)+(p.role==='artist'?' · Артист':'')+'</small></span>›','entry nameplate '+sky(p));
   function profile(){
     paint('Профиль',card(me)+btn('edit','Изменить профиль','hot')+
+     (me.verified?'<small>Почта подтверждена</small>':btn('confirmmail','Подтвердить почту'))+
      (me.role==='artist'?btn('studio','Студия артиста')+btn('person:'+me.handle,'Моя страница артиста'):'')+
      btn('services','Музыкальные сервисы')+btn('settings','Настройки')+
      '<details><summary>Управление</summary>'+btn('admin',me.role==='admin'?'Права артистов':'Активировать','bare')+btn('logout','Выйти из аккаунта')+'</details>');
@@ -303,10 +351,13 @@
     attempt(async()=>{
       switch(f.dataset.form){
         case 'auth':{
+          if(d.email)d.version=2;
           const reply=await request(d.email?'/register':'/login',d);
-          session=reply.session;me=reply.me;sharing=false;send('session',session);
-          return open(page||'profile');
+          if(!f.isConnected)return;
+          if(reply.challenge)return mailScreen('join',d,reply.challenge);
+          return signedIn(reply);
         }
+        case 'mail':return sendMail(d);
         case 'edit':await request('/profile',draft);return open('profile');
         case 'claim':await request('/claim',d);return open('profile');
         case 'role':await request('/role',{to:d.to,grant:d.role==='artist'});return note('Права обновлены');
@@ -337,6 +388,9 @@
     attempt(async()=>{
       switch(action){
         case 'login':case 'register':return auth(action==='register');
+        case 'forgot':return mailScreen('reset');
+        case 'confirmmail':return mailScreen('verify');
+        case 'resend':return sendMail({},true);
         case 'logout':
           await request('/logout',{});session='';me=null;sharing=false;
           send('session','');send('avatar','');return open('profile');
@@ -386,7 +440,7 @@
   window.echoHub={
     open(key,token,track,share){session=token;current=track;sharing=share;open(key)},
     track(t){current=t;if(page?.startsWith('chat:'))renderShare(page.split(':')[1])},
-    close(){clearInterval(timer);sendChat=null;root.classList.remove('conversation');epoch++;root.replaceChildren();page=null;session='';me=null;contacts=[];songList=[];draft=null;transfer=null},
+    close(){clearInterval(cooldown);mail=null;clearInterval(timer);sendChat=null;root.classList.remove('conversation');epoch++;root.replaceChildren();page=null;session='';me=null;contacts=[];songList=[];draft=null;transfer=null},
     photo(base64){attempt(()=>photo(new Blob([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))])))},
     error:note
   };

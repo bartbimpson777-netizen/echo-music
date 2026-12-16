@@ -73,7 +73,7 @@ struct SongShelf: View {
                                 Text(t.title).font(.subheadline.bold())
                                 Text(t.artist).font(.caption).foregroundStyle(.secondary)
                             }.lineLimit(1).frame(width:126,alignment:.leading)
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(.plain).contextMenu { DownloadAction(track:t); AddToMix(track:t) }
                     }
                 }
             }

@@ -16,8 +16,11 @@ if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 let win = null;
 let store, ym, sc, echoSession;
+const {Offline}=require('./offline');
+let downloads;
 let generation=0;
 function resetYandex(){
+  downloads?.unlink(ym.token);
   generation++;
   ym.setToken(null);
   ym=new YandexMusic();
@@ -103,6 +106,12 @@ function setupIpc() {
   const credentials = new Store('echo-account');
   echoSession=credentials.loadToken()||'';
   ym.setToken(restore(store,echoSession));
+  downloads=new Offline(path.join(app.getPath('userData'),'offline'),(url,options)=>net.fetch(url,options),()=>ym);
+  ipcMain.handle('offline:list',()=>downloads.list());
+  ipcMain.handle('offline:url',(_,id)=>downloads.url(id));
+  ipcMain.handle('offline:save',(_,track)=>downloads.save(track));
+  ipcMain.handle('offline:remove',(_,id)=>downloads.remove(id));
+  ipcMain.handle('offline:cancel',(_,id)=>downloads.cancel(id));
   ipcMain.handle('echo:session', (_,token) => {
     if(token===undefined)return echoSession;
     if(typeof token!=='string'||(token&&!/^[a-f0-9]{64}$/.test(token)))throw Error('Неверная сессия');

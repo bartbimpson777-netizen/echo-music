@@ -20,7 +20,7 @@ struct AddToMix:View {
 }
 
 extension Mix {
-    var artURL:URL { Look.wallpaper.deletingLastPathComponent().appendingPathComponent("mix-"+id.uuidString+".jpg") }
+    var artURL:URL { FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("mix-"+id.uuidString+".jpg") }
 }
 enum ArtShelf {
     static func picture(_ name:String)->UIImage? {
@@ -222,6 +222,7 @@ struct MixHeading:View {
     }
 }
 struct MixDetail:View {
+    @EnvironmentObject private var downloads:OfflineLibrary
     @EnvironmentObject private var p:Player
     let id:UUID
     @State private var photo:PhotosPickerItem?
@@ -244,6 +245,9 @@ struct MixDetail:View {
                 ToolbarItemGroup(placement:.navigationBarTrailing){
                     EditButton()
                     Menu {
+                        if let mix=p.mixes.first(where:{$0.id==id}),!mix.tracks.isEmpty {
+                            Button {downloads.enqueue(mix.tracks)}label:{Label("Скачать плейлист",systemImage:"arrow.down.circle")}
+                        }
                         PhotosPicker(selection:$photo,matching:.images){Label("Выбрать обложку",systemImage:"photo")}
                         Button("Автообложка"){
                             if let mix=p.mixes.first(where:{$0.id==id}) {try? FileManager.default.removeItem(at:mix.artURL);revision+=1}

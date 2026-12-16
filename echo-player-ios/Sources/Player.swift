@@ -105,6 +105,7 @@ final class Player: ObservableObject {
         }
     }
 
+    let offline=OfflineLibrary()
     let api = YandexAPI.shared
     let sc = SoundCloudAPI.shared
 
@@ -303,8 +304,9 @@ final class Player: ObservableObject {
         owner=scope(session)
         if let t=TokenStore.load(owner:owner) {
             api.token=t
+            offline.configure(token:t)
             await refreshUser()
-        }
+        }else{offline.configure(token:nil)}
     }
 
     func switchAccount(_ session:String) {
@@ -323,6 +325,7 @@ final class Player: ObservableObject {
         api.token=t
         await refreshUser()
         guard api.token==t, let user else { return }
+        offline.configure(token:t)
         TokenStore.save(t,owner:owner)
         toast("Яндекс Музыка · "+user.name)
     }
@@ -350,6 +353,7 @@ final class Player: ObservableObject {
         queue=[]; index = -1; position=0; duration=0; mode = .normal
         coverImage=nil; waveBatch=nil; fullPlayer=false
         MPNowPlayingInfoCenter.default().nowPlayingInfo=nil
+        offline.unlink()
         api.token = nil
         TokenStore.clear()
         user = nil; liked = []; stations = []
@@ -420,6 +424,7 @@ final class Player: ObservableObject {
     // MARK: - Воспроизведение
 
     private func resolve(_ t: Track) async throws -> (URL, Bool) {
+        if let local=offline.entry(t.id) {return (local.audio,false)}
         if t.independent {
             guard let url = EchoSong.audioURL(t.id) else { throw APIError(message: "Недоступная запись") }
             return (url, false)
@@ -705,9 +710,12 @@ final class Player: ObservableObject {
     private func loadCover(_ t: Track, _ tok: Int) {
         artwork=nil
         coverImage = nil
-        guard let s = t.cover, let url = URL(string: s) else { return }
+        guard let s=offline.entry(t.id)?.track.cover ?? t.cover,let url=URL(string:s) else{return}
         Task {
-            guard let (data, _) = try? await URLSession.shared.data(from:url), tok==token,
+            let raw:Data?
+            if url.isFileURL { raw=try? Data(contentsOf:url) }
+            else {raw=try? await URLSession.shared.data(from:url).0}
+            guard let data=raw,tok==token,
                   let source=CGImageSourceCreateWithData(data as CFData,nil),
                   let thumb=CGImageSourceCreateThumbnailAtIndex(source,0,[
                     kCGImageSourceCreateThumbnailFromImageAlways:true,

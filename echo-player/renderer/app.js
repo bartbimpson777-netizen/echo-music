@@ -36,7 +36,97 @@ function cancelStandby(){
   spare.load();
   audio.volume=S.settings.volume;
 }
+const savedTracks=new Map(), saving=new Set();
+let generationOffline=0;
+const downloadable=t=>t?.source==='echo'||(t?.source==='ym'&&t.available!==false);
+function downloadTitle(id){
+  return saving.has(id)?'Отменить загрузку':savedTracks.has(id)?'Удалить из загрузок':'Скачать';
+}
+function updateDownloads(){
+  for(const b of document.querySelectorAll('[data-act=download]')){
+    const id=b.dataset.song;
+    b.title=downloadTitle(id);b.setAttribute('aria-label',b.title);
+    b.innerHTML=ic(saving.has(id)?'x':savedTracks.has(id)?'saved':'download');
+  }
+  const t=cur();
+  $('#downloadTrack').hidden=!downloadable(t);
+  if(t)$('#downloadTrack').textContent=downloadTitle(t.id);
+  if(S.view==='list'&&S.section==='downloads')openDownloads();
+}
+async function readDownloads(){
+  const epoch=++generationOffline;
+  if(!api.offline)return;
+  try{
+    const entries=await api.offline.list();
+    if(epoch!==generationOffline)return;
+    savedTracks.clear();
+    for(const t of entries)savedTracks.set(t.id,t);
+    updateDownloads();
+  }catch{toast('Не удалось открыть загрузки')}
+}
+async function downloadOne(t,quiet=false){
+  if(!api.offline||!downloadable(t))return false;
+  const id=t.id;
+  if(saving.has(id)){
+    if(!quiet)await api.offline.cancel(id);
+    return false;
+  }
+  if(savedTracks.has(id)){
+    if(quiet)return true;
+    try{
+      await api.offline.remove(id);
+      savedTracks.delete(id);
+      updateDownloads();
+      toast('Удалено из загрузок');
+    }catch{toast('Не удалось удалить запись')}
+    return false;
+  }
+  saving.add(id);updateDownloads();
+  if(!quiet)toast('Скачиваю · '+t.title);
+  try{
+    const epoch=generationOffline;
+    const item=await api.offline.save(t);
+    if(epoch===generationOffline)savedTracks.set(id,item);
+    else await readDownloads();
+    if(!quiet)toast('Скачано · '+t.title);
+    return true;
+  }catch(error){
+    if(!quiet)toast(errMsg(error).includes('aborted')?'Загрузка отменена':'Не удалось скачать · '+errMsg(error));
+    return false;
+  }finally{saving.delete(id);updateDownloads()}
+}
+let batch=null;
+async function downloadMix(m){
+  if(batch){batch.cancel=true;if(batch.track)await api.offline.cancel(batch.track);return}
+  const list=m.tracks.filter(downloadable);
+  const state=batch={cancel:false};
+  let count=0;
+  try{
+    for(const track of list){
+      if(state.cancel)break;
+      state.track=track.id;
+      toast('Скачиваю · '+track.title);
+      if(await downloadOne(track,true))count++;
+    }
+    toast((state.cancel?'Остановлено · ':'Скачано · ')+count+' из '+list.length);
+  }finally{batch=null;if(S.view==='list'&&S.section==='downloads')openDownloads()}
+}
+function openDownloads(){
+  const tracks=[...savedTracks.values()];
+  const bytes=tracks.reduce((n,t)=>n+t.bytes,0);
+  const actions=tracks.length?playActions():[];
+  if(batch||saving.size)actions.push({label:'Отменить загрузку',fn:()=>{
+    if(batch)batch.cancel=true;
+    for(const id of saving)api.offline.cancel(id);
+  }});
+  openList({title:'Загрузки',sub:'Треков · '+tracks.length+'　'+(bytes/1048576).toFixed(1)+' МБ'+(saving.size?'　Скачивается · '+saving.size:''),
+    actions,tracks,empty:'Нажмите «Скачать» в меню плеера, чтобы слушать без интернета.'});
+}
 async function sourceFor(t){
+  if(downloadable(t)&&api.offline){
+    const url=await api.offline.url(t.id);
+    if(url)return {url,kind:'file'};
+  }
   if(t.source==='local')return {url:t.url,kind:'file'};
   if(t.source==='echo'&&/^echo:[a-f0-9]{64}$/.test(t.id))return {url:'https://echo-music-bart.roamingchime16.chatgpt.site/media/'+t.id.slice(5),kind:'file'};
   if(t.source!=='ym'||!S.user)throw Error('Войдите в Яндекс Музыку');
@@ -378,6 +468,7 @@ const thumbHtml = (t) => { const u = t.thumb || t.cover; return u ? `<img loadin
 
 function renderTrack(t, token) {
   if($('#performers').open)$('#performers').close();
+  updateDownloads();
   window.refreshClip?.();
   $('#tArtist').textContent = t.title;
   $('#tTitle').textContent = t.artist || t.album || '';
@@ -396,7 +487,8 @@ async function setCover(t, token) {
   const img = $('#cover');
   document.body.classList.remove('orbitCover');
   let data = null;
-  if (t.cover) data = await api.imgData(t.cover);
+  const art=savedTracks.get(t.id)?.cover||t.cover;
+  if (art) data = await api.imgData(art);
   if (token !== P.token) return;
   if (data) img.src = data; else if (t.cover) img.src = t.cover; else img.removeAttribute('src');
   document.documentElement.style.setProperty('--poster',img.src ? 'url("'+img.src.replace(/["\\]/g,'')+'")' : 'url(brand.png)');
@@ -469,6 +561,7 @@ async function loadLiked() {
 // ---------------------------------------------------------------- аккаунт
 function setUser(u) {
   S.user = u && u.loggedIn ? u : null;
+  readDownloads();
   syncTransport();
 }
 async function doLogin() {
@@ -481,6 +574,7 @@ async function doLogin() {
   return false;
 }
 function clearAccount(switching=false){
+  ++generationOffline;savedTracks.clear();if(batch)batch.cancel=true;
   ++P.token; ++S.searchTok; ++S.navTok;
   cancelStandby();
   P.hls?.destroy(); P.hls=null;
@@ -508,7 +602,7 @@ async function doLogout() {
 }
 
 // ---------------------------------------------------------------- навигация
-const sections = [['playlists','Плейлисты'],['favorites','Избранное'],['history','История'],['queue','Очередь']];
+const sections = [['downloads','Загрузки'],['playlists','Плейлисты'],['favorites','Избранное'],['history','История'],['queue','Очередь']];
 const VIEWS = ['player', 'list', 'grid', 'wave', 'search', 'settings', 'sources','friends'];
 function showView(v) { document.body.classList.remove('quiet'); if(S.view==='friends' && v!=='friends')window.echoHub?.close(); VIEWS.forEach((n) => { $('#v-' + n).hidden = n !== v; }); S.view = v; renderTabs(); syncTransport(); if (v === 'player') lyricLoop(); }
 function renderTabs() {
@@ -524,7 +618,7 @@ function go(name) {
   if (S.section && (name === 'player' || S.section !== 'search')) S.prevSection = S.section;
   S.section = name; S.navTok++;
   renderNav();
-  ({ friends: () => { showView('friends'); window.dispatchEvent(new Event('echo-friends')); }, sources: openSources, player: () => showView('player'), wave: openWave, queue: () => openQueue(), history: openHistory, favorites: openFavorites, settings: openSettings, playlists: openPlaylists, local: openLocal }[name])();
+  ({ downloads:openDownloads, friends: () => { showView('friends'); window.dispatchEvent(new Event('echo-friends')); }, sources: openSources, player: () => showView('player'), wave: openWave, queue: () => openQueue(), history: openHistory, favorites: openFavorites, settings: openSettings, playlists: openPlaylists, local: openLocal }[name])();
 }
 function setTab(tab) { S.tab = tab; renderTabs(); go(tab === 'media' ? 'wave' : 'sources'); }
 
@@ -541,6 +635,7 @@ const rowsHTML = (items, o, from = 0, to = items.length) => {
     h += `<div class="row${isC ? ' cur' : ''}${!canPlay(t) ? ' na' : ''}" data-i="${i}"><div class="n">${i + 1}</div>${thumbHtml(t)}`
       + `<div class="tt"><b>${esc(t.title)}</b><span>${esc(t.artist)}${t.available === false && canPlay(t) ? ' · через SoundCloud' : ''}</span></div><div class="al">${esc(t.album)}</div>`
       + `<div class="du">${t.duration ? fmt(t.duration) : ''}</div><div class="ra">`
+      + (downloadable(t)?`<button data-act="download" data-song="${esc(t.id)}" title="${downloadTitle(t.id)}" aria-label="${downloadTitle(t.id)}">${ic(saving.has(t.id)?'x':savedTracks.has(t.id)?'saved':'download')}</button>`:'')
       + (t.source === 'ym' ? `<button data-act="like" class="${liked ? 'on' : ''}" title="Нравится">${ic(liked ? 'heart-fill' : 'heart')}</button>` : '')
       + (!o.queueView ? `<button data-act="queue" title="Играть следующим">${ic('plus')}</button>` : '')
       + ((o.queueView || o.localView) ? `<button data-act="remove" title="Убрать">${ic('x')}</button>` : '')
@@ -616,6 +711,7 @@ function bindRows(el, getCtx) {
     const btn = e.target.closest('button[data-act]');
     if (!btn) { if (opts.queueView) { playIndex(i); return; } const ok = items.filter(canPlay); setQueue(ok, Math.max(0, ok.indexOf(t))); return; }
     const act = btn.dataset.act;
+    if(act==='download')return downloadOne(t);
     if (act === 'like') toggleLike(t, btn);
     else if (act === 'queue') enqueue(t);
     else if (act === 'remove') {
@@ -754,6 +850,12 @@ $('#moveMix').onclick=()=>{go('sources');$('#mixInput').focus()};
 function showMix(i){
   const m=mixes[i];if(!m)return;
   const actions=m.tracks.length?playActions():[];
+  if(m.tracks.some(downloadable))actions.push({label:batch?'Остановить загрузку':'Скачать',fn:async()=>{
+    const result=downloadMix(m);
+    if(S.view==='list')showMix(i);
+    await result;
+    if(S.view==='list'&&L.opts.title===m.title)showMix(i);
+  }});
   actions.push({label:'Изменить',fn:()=>window.editMix(i)});
   openList({title:m.title,tracks:m.tracks,sub:'Треков · '+m.tracks.length,actions,
     empty:'Откройте трек и нажмите «В плейлист» в меню плеера.'});
@@ -967,6 +1069,7 @@ function rowsHandler(getCtx) {
     const i = +row.dataset.i, t = items[i]; if (!t) return;
     const btn = e.target.closest('button[data-act]');
     if (!btn) { const ok = items.filter(canPlay); setQueue(ok, Math.max(0, ok.indexOf(t))); return; }
+    if(btn.dataset.act==='download')return downloadOne(t);
     if (btn.dataset.act === 'like') toggleLike(t, btn); else if (btn.dataset.act === 'queue') enqueue(t);
   };
 }
@@ -1047,6 +1150,7 @@ slider($('#vol'), (f) => setVolume(f));
 
 // меню аккаунта
 const menu = $('#menu');
+$('#downloadTrack').onclick=()=>{menu.hidden=true;downloadOne(cur())};
 $('#more').onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; };
 $('#friendsTab').onclick = () => go('friends');
 $('#collapse').onclick = () => S.prevSection === 'search' ? openSearch() : go(S.prevSection && S.prevSection !== 'player' ? S.prevSection : 'wave');
@@ -1353,7 +1457,7 @@ $('#allMixes').onclick=()=>go('playlists');
   const plat = { win32: 'win', darwin: 'darwin', linux: 'linux' }[api.platform] || 'linux';
   document.body.classList.add('plat-' + plat);
   applySettings(); updateModeButtons(); renderTabs();
-  go('wave');
+  go('wave');readDownloads();
   try { S.sc = await api.sc('status'); } catch { S.sc = null; }
   try { S.local = await api.local.list(); if (S.view === 'wave') drawPicks(); } catch { S.local = []; }
   const initial=P.token;

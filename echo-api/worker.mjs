@@ -79,24 +79,108 @@ async function route(req,env) {
     check(body.length<64000)
     try { data=JSON.parse(body||'{}');check(data&&typeof data==='object') }catch{check(false)}
  }
+ const mailReady=!!(env.RESEND_API_KEY && env.MAIL_FROM)
+ const requireMail=()=>check(mailReady,'Почта Echo ещё не настроена. Попробуйте позже.',503)
+ const ip=req.headers.get('CF-Connecting-IP')||'local'
+ const address=()=>{
+    const email=str(data.email,256).toLowerCase()
+    check(email.length<=254 && /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email),'Проверьте почту')
+    return email
+ }
+ const validPassword=()=>check(typeof data.password==='string'&&data.password.length>=8&&data.password.length<=160,'Укажите пароль от 8 до 160 символов')
+ const proof=(challenge,code)=>digest(JSON.stringify([env.RESEND_API_KEY,challenge,code]))
+ async function issue(purpose,email,login){
+    requireMail()
+    await rate('mail-ip:'+ip,24,3600000)
+    await rate('mail-to:'+email,6,3600000)
+    await rate('mail-minute:'+email,1,60000)
+    await run('DELETE FROM mail_codes WHERE expires<=?',now)
+    const challenge=nonce()
+    const result={challenge,expiresIn:600}
+    // Even for unknown accounts the reset screen gets the same-shaped response.
+    if(!login)return result
+    let word
+    do {word=crypto.getRandomValues(new Uint32Array(1))[0]} while(word>=4294000000)
+    const code=String(word%1000000).padStart(6,'0')
+    const label=purpose==='reset'?'Смена пароля':purpose==='join'?'Регистрация':'Подтверждение почты'
+    await run(`INSERT INTO mail_codes(purpose,email,handle,challenge,proof,expires)
+         VALUES(?,?,?,?,?,?) ON CONFLICT(purpose,email) DO UPDATE SET
+         handle=excluded.handle,challenge=excluded.challenge,proof=excluded.proof,expires=excluded.expires,attempts=0`,
+         purpose,email,login,challenge,await proof(challenge,code),now+600000)
+    try{
+      const response=await fetch('https://api.resend.com/emails',{
+        method:'POST',redirect:'error',signal:AbortSignal.timeout(9000),
+        headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':challenge},
+        body:JSON.stringify({from:env.MAIL_FROM,to:[email],subject:label+' в Echo',
+          text:label+' для @'+login+' в Echo.\n\nКод '+code+' действует 10 минут. Введите его только в приложении Echo. Никому не сообщайте код. Если вы не запрашивали письмо, проигнорируйте его.'})
+      })
+      if(!response.ok)throw Error()
+    }catch{
+      await run('DELETE FROM mail_codes WHERE challenge=?',challenge)
+      throw Object.assign(Error('Не удалось отправить письмо. Попробуйте позже.'),{status:503})
+    }
+    return result
+ }
+ async function consume(purpose,email,login){
+    requireMail()
+    const invalid='Код неверный или устарел. Запросите новый код.'
+    const {code,challenge}=data
+    check(typeof code==='string'&&/^\d{6}$/.test(code)&&typeof challenge==='string'&&/^[0-9a-f]{64}$/.test(challenge),invalid)
+    await rate('verify-ip:'+ip,60,600000)
+    const expected=await proof(challenge,code)
+    // Test and spend a code in one D1 write, including concurrent submissions.
+    const row=await first(`UPDATE mail_codes SET attempts=attempts+1,
+      expires=CASE WHEN proof=? THEN 0 ELSE expires END
+      WHERE purpose=? AND email=? AND handle=? AND challenge=? AND expires>? AND attempts<5
+      RETURNING expires`,expected,purpose,email,login,challenge,now)
+    check(row?.expires===0,invalid)
+ }
+ if(path==='/auth/options')return json({mailReady})
+ if(post && (path==='/password/request'||path==='/password/reset')){
+    requireMail()
+    const email=address()
+    const account=await first('SELECT handle FROM users WHERE email=? AND verified=1',email)
+    if(path==='/password/request')return json(await issue('reset',email,account?.handle))
+    validPassword()
+    await consume('reset',email,account?.handle||'')
+    const salt=nonce(), password=await hash(data.password,salt)
+    const name=account.handle
+    await env.DB.batch([
+      sql('UPDATE users SET password=?,salt=?,playing=NULL WHERE handle=?',password,salt,name),
+      sql('DELETE FROM connections WHERE session IN (SELECT id FROM sessions WHERE handle=?)',name),
+      sql('DELETE FROM sessions WHERE handle=?',name),
+      sql('DELETE FROM mail_codes WHERE email=?',email)
+    ])
+    return json({changed:true})
+ }
  if(post&&['/register','/login'].includes(path)){
     const name=handle(data.login),password=data.password
-    check(typeof password==='string'&&password.length>=8&&password.length<=160&&name,'Укажите логин и пароль от 8 до 160 символов')
-    await rate('ip:'+req.headers.get('CF-Connecting-IP'),40,600000)
+    validPassword()
+    check(name,'Введите логин или почту')
+    await rate('ip:'+ip,40,600000)
     await rate('name:'+name,12,600000)
     if(path==='/register'){
-      const email=str(data.email,255).toLowerCase()
+      const email=address()
       check(/^[a-z][a-z0-9_]{2,23}$/.test(name),'Логин от 3 до 24 символов. Начните с латинской буквы, можно добавить цифры и _')
-      check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),'Проверьте почту')
+      check(!await first('SELECT 1 FROM users WHERE handle=? OR email=?',name,email),'Логин или почта уже заняты',409)
+      if(mailReady){
+        check(data.version===2,'Обновите Echo, чтобы подтвердить адрес.',426)
+        if(!data.challenge)return json(await issue('join',email,name))
+        await consume('join',email,name)
+      } else {
+        // Keep the previous registration flow during initial mail provisioning only.
+        check(!env.MAIL_REQUIRED && !env.RESEND_API_KEY && !env.MAIL_FROM && !data.challenge,'Почта Echo временно недоступна',503)
+      }
       const salt=nonce()
-      check((await run('INSERT OR IGNORE INTO users(handle,email,salt,password) VALUES(?,?,?,?)',name,email,salt,await hash(password,salt))).meta.changes,'Логин или почта уже заняты',409)
+      check((await run('INSERT OR IGNORE INTO users(handle,email,salt,password,verified) VALUES(?,?,?,?,?)',
+        name,email,salt,await hash(password,salt),mailReady?1:0)).meta.changes,'Логин или почта уже заняты',409)
     }
     const account=await first('SELECT * FROM users WHERE handle=? OR email=?',name,name)
     if(path==='/login')check(await hash(password,account?.salt||nonce())===account?.password,'Неверный логин или пароль',401)
     const session=nonce()
-    await run('INSERT INTO sessions VALUES(?,?,?)',await digest(session),account.handle,now+30*day)
+    check((await run('INSERT INTO sessions SELECT ?,handle,? FROM users WHERE handle=? AND password=?',await digest(session),now+30*day,account.handle,account.password)).meta.changes,'Войдите ещё раз',401)
     for(const table of ['sessions','limits','connections'])await run('DELETE FROM '+table+' WHERE expires<?',now)
-    return json({session,me:profile(account)})
+    return json({session,me:{...profile(account),verified:!!account.verified}})
  }
  const sid=await digest(req.headers.get('x-echo-session')||'')
  if(path.startsWith('/oauth/callback/'))return callback(path.split('/').pop(),env,u,first,run)
@@ -105,10 +189,17 @@ async function route(req,env) {
  const user=chatting
     ? await first(`SELECT s.handle, f.accepted FROM sessions s LEFT JOIN friends f
         ON f.pair=min(s.handle,?)||':'||max(s.handle,?) WHERE s.id=? AND s.expires>?`,other,other,sid,now)
-    : await first('SELECT users.handle,role,profile FROM sessions JOIN users USING(handle) WHERE sessions.id=? AND expires>?',sid,now)
+    : await first('SELECT users.handle,role,profile,users.email,users.verified FROM sessions JOIN users USING(handle) WHERE sessions.id=? AND expires>?',sid,now)
  check(user,'Войдите в Echo',401)
  const me=user.handle, role=user.role
- if(path==='/me')return json(profile(user))
+ if(path==='/me')return json({...profile(user),verified:!!user.verified})
+ if(post&&path==='/email/verify'){
+    check(!user.verified,'Адрес уже подтверждён')
+    if(!data.challenge)return json(await issue('verify',user.email,me))
+    await consume('verify',user.email,me)
+    await run('UPDATE users SET verified=1 WHERE handle=? AND email=?',me,user.email)
+    return json({verified:true})
+ }
  if(path==='/people'){
     const prefix=handle(q('q'))
     check(/^[a-z0-9_]{1,24}$/.test(prefix))

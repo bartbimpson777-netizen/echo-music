@@ -208,6 +208,17 @@ class YandexMusic {
     const hls = items.filter((i) => i.container === 'hls' && i.downloadInfoUrl).sort(byBitrate)[0];
     if (hls) return { url: hls.downloadInfoUrl, kind: 'hls' };
 
+    return this.mp3File(items,byBitrate);
+  }
+
+  async downloadUrl(id) {
+    if(!this.token||!/^\d{1,20}$/.test(id))throw Error('Войдите в Яндекс Музыку');
+    const items=await this.req('/tracks/'+id+'/download-info',{query:{can_use_streaming:'false'}});
+    const files=(Array.isArray(items)?items:[]).filter(i=>!i.preview&&!i.drm&&i.container!=='hls'&&i.availableForDownload!==false);
+    return this.mp3File(files,(a,b)=>b.bitrateInKbps-a.bitrateInKbps);
+  }
+
+  async mp3File(items,byBitrate) {
     // старый формат: downloadInfoUrl -> host/path/ts/s -> md5-подпись
     const mp3 = items.filter((i) => i.codec === 'mp3' && i.downloadInfoUrl).sort(byBitrate)[0];
     if (!mp3) throw new Error('Не удалось подобрать поток');

@@ -262,6 +262,19 @@ final class YandexAPI {
            let u = URL(string: Json.str(hls["downloadInfoUrl"]) ?? "") {
             return u
         }
+        return try await mp3File(items,order:order)
+    }
+
+    func downloadURL(_ id:String) async throws ->URL {
+        guard token != nil,id.range(of:"^[0-9]{1,20}$",options:.regularExpression) != nil else {throw APIError(message:"Войдите в Яндекс Музыку")}
+        let response=try await request("/tracks/"+id+"/download-info",query:["can_use_streaming":"false"])
+        let files=Json.arr(response).filter {
+            ($0["preview"] as? Bool) != true && ($0["drm"] as? Bool) != true &&
+            Json.str($0["container"]) != "hls" && ($0["availableForDownload"] as? Bool) != false
+        }
+        return try await mp3File(files){Json.num($0["bitrateInKbps"]) > Json.num($1["bitrateInKbps"])}
+    }
+    private func mp3File(_ items:[[String:Any]],order:([String:Any],[String:Any])->Bool) async throws -> URL {
         // старый формат: downloadInfoUrl -> host/path/ts/s -> md5-подпись
         guard let mp3 = items.filter({ Json.str($0["codec"]) == "mp3" && Json.str($0["downloadInfoUrl"]) != nil }).sorted(by: order).first,
               let infoURL = Json.str(mp3["downloadInfoUrl"]) else { throw APIError(message: "Не удалось подобрать поток") }

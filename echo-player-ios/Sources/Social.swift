@@ -22,6 +22,7 @@ struct EchoPerson:Identifiable,Codable {
     var favorite:SharedSong?
     var song:SharedSong?
     var statusLink:String?
+    var verified:Bool?
     var id:String {handle}
     var display:String {name?.isEmpty == false ? name! : handle}
     var tint:Color {Color(hex:color ?? "#ff997b")}
@@ -79,6 +80,11 @@ struct SocialRoot:View {
                         .background(.white,in:Capsule()).foregroundColor(.black)
                 }
                 VStack(spacing:0) {
+                    if user.verified==true {
+                        HStack{Label("Почта подтверждена",systemImage:"checkmark.circle");Spacer()}.frame(minHeight:52).foregroundStyle(.secondary)
+                    } else {
+                        NavigationLink {ConfirmAddress {account?.verified=true}} label:{option("Подтвердить почту","envelope")}
+                    }
                     if user.role=="artist" {
                         NavigationLink { Hub("studio") }label:{option("Студия артиста","mic")}
                         NavigationLink { EchoArtist(user:user) }label:{option("Мои релизы","opticaldisc")}
@@ -121,39 +127,146 @@ struct SocialRoot:View {
 }
 
 private struct AccountForm:View {
+    enum Step {case login,signup,recovery}
     @EnvironmentObject var c:Community
     @EnvironmentObject var p:Player
-    @State private var signup=false
+    @State private var step=Step.login
     @State private var login=""
     @State private var email=""
     @State private var password=""
-    @State private var error=""
+    @State private var code=""
+    @State private var challenge=""
+    @State private var message=""
     @State private var busy=false
+    @State private var retry=Date.distantPast
+    private var waiting:Bool{!challenge.isEmpty}
+    private var title:String {
+        if waiting {return step == .recovery ? "Новый пароль":"Подтвердите почту"}
+        switch step {case .login:return "Вход в Echo";case .signup:return "Регистрация";case .recovery:return "Восстановление"}
+    }
+    private var submitTitle:String {
+        if waiting {return step == .recovery ? "Сменить пароль":"Подтвердить"}
+        switch step {case .login:return "Войти";case .signup:return "Зарегистрироваться";case .recovery:return "Получить код"}
+    }
+    private var ready:Bool {
+        if waiting {return code.count==6 && password.count>=8}
+        if step == .recovery {return !email.isEmpty}
+        return !login.isEmpty && password.count>=8 && (step == .login || !email.isEmpty)
+    }
     var body:some View {
         Form {
             Section {
-                TextField(signup ? "Логин" : "Почта или логин",text:$login).textContentType(.username)
-                if signup {TextField("Почта",text:$email).textContentType(.emailAddress).keyboardType(.emailAddress)}
-                SecureField("Пароль от 8 символов",text:$password).textContentType(signup ? .newPassword : .password)
-            } footer:{if signup {Text("Логин от 3 до 24 символов. Начните с латинской буквы.")}}
-            if !error.isEmpty {Text(error).foregroundColor(.red)}
-            Button {
-                busy=true
-                Task {
-                    defer {busy=false}
-                    do {
-                        var fields=["login":login,"password":password]
-                        if signup {fields["email"]=email}
-                        let value=try await c.request(signup ? "/register":"/login",fields)
-                        guard let token=value["session"] as? String else{return}
-                        p.switchAccount(token);c.save(token)
-                    } catch {self.error=error.localizedDescription}
+                if waiting {
+                    Text(step == .recovery ? "Если адрес подтверждён в Echo, код придёт на "+email+". Он действует 10 минут." : "Введите код из письма на "+email+". Он действует 10 минут.")
+                    MailCode(value:$code)
+                    if step == .recovery {SecureField("Новый пароль от 8 символов",text:$password).textContentType(.newPassword)}
+                } else {
+                    if step != .recovery { TextField(step == .signup ? "Логин":"Почта или логин",text:$login).textContentType(.username) }
+                    if step != .login { TextField("Почта",text:$email).textContentType(.emailAddress).keyboardType(.emailAddress) }
+                    if step != .recovery { SecureField("Пароль от 8 символов",text:$password).textContentType(step == .signup ? .newPassword:.password) }
                 }
-            }label:{if busy {ProgressView()}else{Text(signup ? "Зарегистрироваться":"Войти")}}
-            .disabled(login.isEmpty || password.count<8 || (signup && email.isEmpty) || busy)
-            Button(signup ? "Уже есть аккаунт":"Создать аккаунт"){error="";signup.toggle()}.disabled(busy)
-            NavigationLink("Настройки"){SettingsView()}
-        }.textInputAutocapitalization(.never).autocorrectionDisabled().navigationTitle(signup ? "Регистрация":"Вход в Echo")
+            } footer:{
+                if step == .signup && !waiting {Text("Логин от 3 до 24 символов. Начните с латинской буквы.")}
+            }
+            if !message.isEmpty {Text(message).foregroundStyle(.secondary)}
+            Button {submit()} label:{if busy {ProgressView()}else{Text(submitTitle)}}.disabled(!ready)
+            if waiting {
+                ResendButton(until:retry){submit(resend:true)}
+                Button("Назад"){challenge="";message="";code=""}
+            } else {
+                if step == .login {Button("Забыли пароль?"){if login.contains("@"){email=login};change(.recovery)}}
+                Button(step == .login ? "Создать аккаунт":"Вернуться ко входу"){change(step == .login ? .signup:.login)}
+                NavigationLink("Настройки"){SettingsView()}
+            }
+        }.disabled(busy).textInputAutocapitalization(.never).autocorrectionDisabled()
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+    }
+    private func change(_ next:Step){step=next;password="";challenge="";code="";message=""}
+    private func submit(resend:Bool=false){
+        guard !busy else{return}
+        busy=true;message=""
+        Task {
+            defer {busy=false}
+            do {
+                let confirm=waiting && !resend
+                let path:String
+                var fields:[String:Any]=[:]
+                switch step {
+                case .login: path="/login";fields=["login":login,"password":password]
+                case .signup: path="/register";fields=["version":2,"email":email,"login":login,"password":password]
+                case .recovery:
+                    path=confirm ? "/password/reset":"/password/request"
+                    fields=["email":email]
+                    if confirm {fields["password"]=password}
+                }
+                if confirm {fields["challenge"]=challenge;fields["code"]=code}
+                let reply=try await c.request(path,fields)
+                try Task.checkCancellation()
+                if let key=reply["challenge"] as? String {
+                    challenge=key;code="";retry=Date().addingTimeInterval(60)
+                } else if let session=reply["session"] as? String {
+                    p.switchAccount(session);c.save(session)
+                } else if reply["changed"] as? Bool == true {
+                    login=email;change(.login);message="Пароль обновлён. Войдите заново."
+                } else {message="Повторите попытку"}
+            }catch{message=error.localizedDescription}
+        }
+    }
+}
+
+private struct MailCode:View {
+    @Binding var value:String
+    var body:some View {
+        TextField("Код из 6 цифр",text:$value).keyboardType(.numberPad).textContentType(.oneTimeCode)
+            .monospacedDigit().onChange(of:value){ value=String($0.filter{$0.isASCII && $0.isNumber}.prefix(6)) }
+    }
+}
+private struct ResendButton:View {
+    let until:Date
+    let resend:()->Void
+    var body:some View {
+        TimelineView(.periodic(from:.now,by:1)){ tick in
+            let left=Int(ceil(until.timeIntervalSince(tick.date)))
+            Button(left>0 ? "Повторить через "+String(left)+" с":"Отправить ещё раз",action:resend).disabled(left>0)
+        }
+    }
+}
+
+private struct ConfirmAddress:View {
+    @EnvironmentObject private var c:Community
+    @Environment(\.dismiss) private var dismiss
+    @State private var code=""
+    @State private var challenge=""
+    @State private var error=""
+    @State private var busy=false
+    @State private var retry=Date.distantPast
+    let didVerify:()->Void
+    var body:some View {
+        Form {
+            if challenge.isEmpty {
+                Text("Подтвердите адрес, указанный при регистрации. После этого через почту можно будет восстановить пароль.")
+                Button("Получить код"){submit(false)}
+            } else {
+                Text("Код отправлен на почту аккаунта. Он действует 10 минут.")
+                MailCode(value:$code)
+                Button("Подтвердить"){submit(true)}.disabled(code.count != 6)
+                ResendButton(until:retry){submit(false)}
+            }
+            if busy {ProgressView()}
+            if !error.isEmpty {Text(error).foregroundStyle(.secondary)}
+        }.disabled(busy).navigationTitle("Подтверждение почты").navigationBarTitleDisplayMode(.inline)
+    }
+    private func submit(_ confirm:Bool){
+        busy=true;error=""
+        Task {
+            defer{busy=false}
+            do {
+                let reply=try await c.request("/email/verify",confirm ? ["code":code,"challenge":challenge]:[:])
+                if let key=reply["challenge"] as? String {
+                    challenge=key;code="";retry=Date().addingTimeInterval(60)
+                } else if reply["verified"] as? Bool == true {didVerify();dismiss()}
+            }catch{self.error=error.localizedDescription}
+        }
     }
 }
 

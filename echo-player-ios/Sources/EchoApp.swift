@@ -10,6 +10,8 @@ struct EchoApp: App {
         WindowGroup {
             RootView()
                 .modifier(PresenceTask())
+                .environmentObject(player.offline)
+                .onReceive(player.offline.$notice){if !$0.isEmpty {player.toast($0)}}
                 .environmentObject(player)
                 .environmentObject(look).environmentObject(community)
                 .preferredColorScheme(.dark)

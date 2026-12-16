@@ -16,6 +16,13 @@ contextBridge.exposeInMainWorld('api', {
   },
   ym: (method, ...args) => call('ym', method, ...args),
   sc: (method, ...args) => call('sc', method, ...args),
+  offline:{
+    list:()=>call('offline:list'),
+    url:id=>call('offline:url',id),
+    save:track=>call('offline:save',track),
+    remove:id=>call('offline:remove',id),
+    cancel:id=>call('offline:cancel',id)
+  },
   local: {
     list: () => call('local:list'),
     addFiles: () => call('local:addFiles'),

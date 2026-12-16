@@ -14,6 +14,26 @@ struct Track: Identifiable, Hashable, Codable {
     var year: Int?
     var clip:String? = nil
     var artistID:String? = nil
+    var credits:[ArtistCredit]? = nil
+
+    var artists:[ArtistCredit] {
+        if let credits, !credits.isEmpty { return credits }
+        // Legacy library records stored only the first ID and a display string.
+        let names=artist.components(separatedBy:", ").filter{!$0.isEmpty}
+        return names.enumerated().map { ArtistCredit(id:$0.offset==0 ? artistID : nil,name:$0.element,portrait:nil) }
+    }
+}
+
+struct ArtistCredit:Hashable,Codable {
+    let id:String?
+    let name:String
+    let portrait:String?
+    func appears(on track:Track)->Bool {
+        track.artists.contains { entry in
+            if let id, let other=entry.id { return id==other }
+            return name.caseInsensitiveCompare(entry.name) == .orderedSame
+        }
+    }
 }
 
 struct Card: Identifiable, Hashable {

@@ -76,76 +76,100 @@ struct WaveStage: View {
         }.padding(20).frame(maxWidth:.infinity,alignment:.leading)
         .background {
             GeometryReader { geo in
-                Image("Orbit").resizable().scaledToFill().frame(width:geo.size.width,height:geo.size.height).clipped()
-                    .overlay(LinearGradient(colors:[.black.opacity(0.68),.clear],startPoint:.leading,endPoint:.trailing))
+                ZStack(alignment:.trailing) {
+                    Color(white:0.085)
+                    if let art=p.coverImage {
+                        Image(uiImage:art).resizable().scaledToFill()
+                            .frame(width:geo.size.width*0.72,height:geo.size.height).clipped()
+                            .mask(LinearGradient(colors:[.clear,.black],startPoint:.leading,endPoint:.trailing))
+                            .opacity(0.85)
+                    } else {
+                        OrbitLines().frame(width:geo.size.width*0.66).opacity(0.65)
+                    }
+                }.frame(width:geo.size.width,height:geo.size.height)
             }
         }.clipShape(RoundedRectangle(cornerRadius:20,style:.continuous))
     }
 }
-struct LyricLine {
-    let time: Double
-    let words: String
-
-    static func parse(_ text: String) -> [Self] {
-        text.split(whereSeparator: { $0.isNewline }).flatMap { row -> [Self] in
-            let pieces = row.components(separatedBy: "]")
-            let words = (pieces.last ?? "").trimmingCharacters(in: .whitespaces)
-            return pieces.dropLast().compactMap {
-                let parts = $0.dropFirst().split(separator: ":")
-                guard $0.first == "[", parts.count == 2, let m = Int(parts[0]), let s = Double(parts[1]), s.isFinite else { return nil }
-                return Self(time: Double(m)*60+s, words: words.isEmpty ? "♪" : words)
-            }
-        }.sorted { $0.time < $1.time }
-    }
-}
-
 struct Lyrics: View {
-    @EnvironmentObject var p: Player
+    @EnvironmentObject var p:Player
+    @EnvironmentObject var look:Look
     @Environment(\.accessibilityReduceMotion) private var reduce
-    @EnvironmentObject var look: Look
-    @State private var lines = [LyricLine]()
-    @State private var message = ""
-    @State private var syllables = [[TimedWord]]()
-    private var active: Int { lines.lastIndex { $0.time <= p.position } ?? -1 }
+    @State private var lines=[LyricLine]()
+    @State private var syllables=[[TimedWord]]()
+    @State private var message=""
+    @State private var shift=0
 
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
-                if lines.isEmpty { Text(message).padding().foregroundStyle(.secondary) }
-                VStack(alignment: .leading, spacing: 18) {
-                    ForEach(lines.indices, id: \.self) { i in
-                        Button { p.seek(to: lines[i].time) } label: {
-                            KaraokeLine(words:syllables[i],time:active == i ? p.position : nil,playing:p.isPlaying)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }.id(i)
-                    }
-                }.padding(.vertical, 70)
-            }
-            .onChange(of: active) { i in
-                withAnimation(reduce || !look.motion ? nil : .easeInOut(duration: 0.38)) { proxy.scrollTo(i, anchor: .center) }
-            }
-        }
-        .mask(LinearGradient(colors: [.clear,.black,.black,.black,.clear], startPoint: .top, endPoint: .bottom))
-        .task(id: p.current?.id) {
-            lines = []
-            message = "Ищу текст в LRCLIB…"
-            guard let t = p.current else { message = "Выберите трек"; return }
-            var url = URLComponents(string: "https://lrclib.net/api/get")!
-            url.queryItems = [URLQueryItem(name:"artist_name", value:t.artist), URLQueryItem(name:"track_name", value:t.title),
-                              URLQueryItem(name:"album_name", value:t.album), URLQueryItem(name:"duration", value:String(Int(t.duration.rounded())))]
-            do {
-                let (data, _) = try await URLSession.shared.data(for: URLRequest(url:url.url!,timeoutInterval:8))
-                let json = Json.dict(try JSONSerialization.jsonObject(with: data))
-                try Task.checkCancellation()
-                let parsed = LyricLine.parse(Json.str(json["syncedLyrics"]) ?? "")
-                syllables = parsed.enumerated().map { i,line in
-                    let end = i+1 < parsed.count ? parsed[i+1].time : (p.duration > line.time ? p.duration : line.time+5)
-                    return TimedWord.split(line.words,start:line.time,end:end)
+    private func adjust(_ ms:Int) {
+        guard let id=p.current?.id else {return}
+        shift=min(15000,max(-15000,ms))
+        UserDefaults.standard.set(shift,forKey:"echo.lyricShift."+id)
+    }
+
+    var body:some View {
+        let clock=p.lyricClock+Double(shift)/1000
+        let active=lines.lastIndex{$0.time<=clock} ?? -1
+        VStack(spacing:4){
+            HStack(spacing:12){
+                if !lines.isEmpty {
+                    Button("Раньше"){adjust(shift+250)}
+                    Button(shift==0 ? "0 с" : String(format:"%+.2f с",Double(shift)/1000)){adjust(0)}
+                        .monospacedDigit().accessibilityHint("Сбросить сдвиг")
+                    Button("Позже"){adjust(shift-250)}
                 }
-                lines = parsed
-                message = Json.str(json["plainLyrics"]) ?? "Для этого трека нет текста"
-            } catch { if !Task.isCancelled { message = "Не удалось загрузить текст" } }
+                Spacer(minLength:0)
+                if let t=p.current,let url=SongText.genius(t.artist,t.title){
+                    Link("Genius",destination:url).accessibilityLabel("Поиск на Genius")
+                }
+            }.font(.subheadline).lineLimit(1).minimumScaleFactor(0.82).frame(minHeight:40)
+            if lines.isEmpty {
+                ScrollView {
+                    Text(message).font(.title3.weight(.medium)).textSelection(.enabled)
+                        .frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,16)
+                }.id(p.current?.id)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView(showsIndicators:false){
+                        VStack(alignment:.leading,spacing:18){
+                            ForEach(lines.indices,id:\.self){ i in
+                                Button {
+                                    p.seek(to:max(0,lines[i].time-Double(shift)/1000))
+                                } label:{
+                                    KaraokeLine(words:syllables[i],time:active==i ? clock:nil,playing:p.isPlaying)
+                                        .multilineTextAlignment(.leading)
+                                        .frame(maxWidth:.infinity,alignment:.leading)
+                                }.id(i)
+                            }
+                        }.padding(.vertical,64)
+                    }
+                    .onAppear {proxy.scrollTo(max(active,0),anchor:.center)}
+                    .onChange(of:active){ i in
+                        let animate = !reduce && look.motion && p.playbackSpeed<=1.25
+                        withAnimation(animate ? .easeOut(duration:0.14) : nil){
+                            proxy.scrollTo(max(i,0),anchor:.center)
+                        }
+                    }
+                    .mask(LinearGradient(colors:[.clear,.black,.black,.black,.clear],startPoint:.top,endPoint:.bottom))
+                }
+            }
+        }.task(id:p.current?.id){
+            lines=[];syllables=[]
+            guard let t=p.current else {message="Выберите трек";return}
+            shift=UserDefaults.standard.integer(forKey:"echo.lyricShift."+t.id)
+            message="Ищу текст…"
+            do {
+                let found=try await SongText.find(title:t.title,artist:t.artist,primary:t.artists.first?.name ?? t.artist,album:t.album,duration:t.duration>0 ? t.duration : p.duration)
+                try Task.checkCancellation()
+                guard t.id==p.current?.id else {return}
+                let parsed=LyricLine.parse(found?.lrc ?? "")
+                syllables=parsed.enumerated().map { i,line in
+                    let next=i+1<parsed.count ? parsed[i+1].time : (p.duration>line.time ? p.duration : line.time+5)
+                    let cap=max(2.5,Double(line.words.split(whereSeparator:{$0.isWhitespace}).count)*0.65)
+                    return TimedWord.split(line.words,start:line.time,end:min(next,line.time+cap),offsetSeconds:line.offset)
+                }
+                lines=parsed
+                message=found?.plain ?? "Текст не найден. Попробуйте поиск на Genius."
+            }catch{if !Task.isCancelled{message="Не удалось загрузить текст. Проверьте соединение или откройте Genius."}}
         }
     }
 }

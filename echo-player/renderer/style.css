@@ -576,3 +576,26 @@ body.still .view{animation:none}
 #v-search input{border-radius:16px}
 #v-sources .panel,#v-settings .panel{border-radius:16px;background:#171719}
 #v-sources .option,#v-settings .option{font-weight:500}
+#performers{margin:auto;border:1px solid #ffffff18;color:#fafafa;background:#151517;border-radius:20px;padding:16px;width:min(400px,90vw);overscroll-behavior:contain}
+#performers::backdrop{background:#0009}
+#performers header,#performers button{display:flex;align-items:center;gap:12px}
+#performers header{justify-content:space-between;padding-left:12px;margin-bottom:8px}
+#performers h2{font-size:20px;font-weight:600}
+#performers header button{width:44px;height:44px;justify-content:center;font-size:24px}
+#performers div button{width:100%;padding:12px;border-radius:12px;font-size:17px;text-align:left}
+#performers div button:hover{background:#242427}
+#performers img,#performers .ic{width:48px;height:48px;border-radius:50%;object-fit:cover}
+#performers .ic{background:#29292b;padding:12px;color:#ccc}
+#waveHero{background:#161618}
+#waveHero .orbitArt{display:block;left:auto;right:0;transform:translateY(-50%);width:60%}
+.orbitCover #waveHero .orbitArt{display:none}
+.orbitCover #waveHero:before{content:"";position:absolute;inset:0 0 0 32%;background:var(--poster) center/cover;mask-image:linear-gradient(90deg,transparent,#000 92%);opacity:.85;z-index:-1}
+#lyricsPanel{grid-column:2;grid-row:1 / 3;min-height:0;display:flex;flex-direction:column}
+#lyrics{flex:1;min-height:0;overflow-anchor:none;overscroll-behavior:contain}
+#lyricTools,#timing{display:flex;align-items:center;gap:4px}
+#lyricTools{justify-content:space-between;margin:8px 24px;flex-wrap:wrap}
+#lyricTools button{min-height:40px;font-size:14px;padding:4px 10px;background:#ffffff10;border-radius:10px}
+#lyricTools button:hover{background:#ffffff22}
+#shift{font-variant-numeric:tabular-nums;min-width:74px}
+#lyrics button{transition:transform .15s,color .09s}
+#lyrics span{transition:transform .09s,color .05s,text-shadow .05s}

@@ -235,7 +235,7 @@ struct NowPlayingView: View {
             .sheet(item:$artist){ t in
                 NavigationStack {
                     if t.id.hasPrefix("echo:"){ Hub("person:"+t.artist) }
-                    else { ArtistPage(name:t.artist,artistID:t.artistID,portrait:nil,seed:p.queue.filter{$0.artist==t.artist}) }
+                    else { ArtistChooser(track:t) }
                 }.presentationDragIndicator(.visible)
             }
             .sheet(isPresented:$customize) { NavigationStack { AppearanceView() } }
@@ -294,7 +294,8 @@ struct NowPlayingView: View {
                 Button { artist=p.current } label: {
                     Text(p.current == nil ? "Запустите Орбиту" : (p.current?.artist ?? ""))
                         .font(.system(size: 17)).foregroundColor(.white.opacity(0.8)).lineLimit(1)
-                }.disabled(p.current == nil)
+                }.disabled(p.current?.artist.isEmpty != false)
+                    .accessibilityHint("Открыть исполнителей трека")
             }.frame(maxWidth:.infinity,alignment:look.centered ? .center : .leading)
             if !look.centered { Spacer() }
             if let t = p.current, !t.independent {
@@ -627,13 +628,6 @@ struct WaveView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack {
-                    Image("Brand").resizable().frame(width:38,height:38).cornerRadius(12)
-                    Text("Echo").font(.title2.weight(.semibold))
-                    Spacer()
-                    NavigationLink { SettingsView() } label: { Image(systemName:"gearshape").frame(width:40,height:44) }
-                    Button { p.tab = 4 } label: { CoverView(url:c.avatar.isEmpty ? nil : EchoSong.base+"/media/"+c.avatar,size:38,round:true) }
-                }
                 Recommendations()
                 if look.wave { WaveStage().buttonStyle(.plain) }
                 if !p.mixes.isEmpty {
@@ -653,6 +647,17 @@ struct WaveView: View {
                 }
                 if look.collections { HomeCollections() }
             }.padding(18).buttonStyle(.plain)
+        }
+        .safeAreaInset(edge:.top,spacing:0) {
+                HStack {
+                    Image("Brand").resizable().frame(width:38,height:38).cornerRadius(12)
+                    Text("Echo").font(.title2.weight(.semibold))
+                    Spacer()
+                    NavigationLink { SettingsView() } label: { Image(systemName:"gearshape").frame(width:40,height:44) }
+                    Button { p.tab = 4 } label: { CoverView(url:c.avatar.isEmpty ? nil : EchoSong.base+"/media/"+c.avatar,size:38,round:true) }
+                }
+                .padding(.horizontal,18).padding(.vertical,6)
+                .background(Color.black).buttonStyle(.plain)
         }
         .miniPlayerInset()
         .task(id: p.user?.uid) { await p.loadStations() }

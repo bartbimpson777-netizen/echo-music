@@ -35,6 +35,9 @@ async function readMeta(file, coversDir) {
     const c = m.common;
     t.title = c.title || t.title;
     t.artist = c.artist || c.albumartist || '';
+    const names=c.artists?.length?c.artists:[t.artist];
+    t.credits=[...new Set(names.filter(Boolean))].map(name=>({name}));
+    if(t.credits.length>1)t.artist=t.credits.map(a=>a.name).join(', ');
     t.album = c.album || '';
     t.genre = c.genre?.[0]; t.year = c.year;
     t.duration = Math.round(m.format.duration || 0);

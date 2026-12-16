@@ -112,6 +112,10 @@ function setupIpc() {
     if(token&&require('electron').safeStorage.isEncryptionAvailable())credentials.saveToken(token);
     credentials.flush();
   });
+  ipcMain.handle('lyrics:genius',(_,query)=>{
+    if(typeof query!=='string'||!query.trim())return;
+    return shell.openExternal('https://genius.com/search?q='+encodeURIComponent(query.slice(0,320)));
+  });
   ipcMain.handle('service:open', (_,url) => {
     const target = new URL(url);
     if (['https://accounts.spotify.com/authorize','https://accounts.google.com/o/oauth2/v2/auth','https://secure.soundcloud.com/authorize','https://connect.deezer.com/oauth/auth.php'].includes(target.origin+target.pathname)) return shell.openExternal(target.href);

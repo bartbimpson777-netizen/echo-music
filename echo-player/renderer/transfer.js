@@ -103,9 +103,16 @@ async function importTracks(input, ym, progress, signal, selected=0, lookup=id=>
 }
 
 function parseLrc(text) {
-  return text.split(/\r?\n/).flatMap(row => {
-    const words = row.slice(row.lastIndexOf(']') + 1).trim() || '♪';
-    return Array.from(row.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g), m => ({ time: +m[1]*60 + +m[2], words }));
-  }).sort((a,b) => a.time - b.time);
+  const offset=Number(text.match(/\[offset:\s*([+-]?\d+)\s*\]/i)?.[1]||0)/1000;
+  return text.split(/\r?\n/).flatMap(row=>{
+    const prefix=row.trimStart().match(/^(?:\[\d+:\d+(?:[.,]\d+)?\]\s*)+/)?.[0];
+    if(!prefix)return [];
+    const words=row.trimStart().slice(prefix.length).trim()||'♪';
+    return Array.from(prefix.matchAll(/\[(\d+):(\d+(?:[.,]\d+)?)\]/g),m=>{
+      const line={time:+m[1]*60+Number(m[2].replace(',','.'))-offset,words};
+      if(offset)line.offset=offset;
+      return line;
+    });
+  }).filter(l=>Number.isFinite(l.time)).sort((a,b)=>a.time-b.time);
 }
 if (typeof module !== 'undefined') module.exports = { parseLrc, parseSongs, importTracks, spotifyLists, youtubeIds };

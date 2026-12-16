@@ -90,7 +90,17 @@
       <button id="lyricsToggle" class="pill glass" title="Поиск по названию, альбому и исполнителю в LRCLIB">Текст</button>
       <button class="pill" id="focusMode" aria-label="Скрыть управление" title="Скрыть управление">⛶</button><button class="pill" id="speedMode">1×</button><button class="pill" id="more" title="Настройки">Настройки</button>
     </div>
-    <div id="lyrics" hidden></div>
+    <section id="lyricsPanel" hidden>
+      <div id="lyricTools">
+        <div id="timing" hidden>
+          <button id="earlier" aria-label="Показывать текст раньше">Раньше</button>
+          <button id="shift" title="Сбросить сдвиг" aria-label="Сбросить сдвиг текста">0 с</button>
+          <button id="later" aria-label="Показывать текст позже">Позже</button>
+        </div>
+        <button id="genius" title="Найти песню на Genius">Genius</button>
+      </div>
+      <div id="lyrics"></div>
+    </section>
   </section>
 
   <!-- Универсальный список -->
@@ -199,6 +209,8 @@
 <script src="transfer.js"></script>
 <script src="ranker.js"></script>
 <script src="discovery.js"></script>
+<dialog id="performers" aria-labelledby="performersTitle"><header><h2 id="performersTitle">Исполнители</h2><button type="button" aria-label="Закрыть">×</button></header><div></div></dialog>
+<script src="song-info.js"></script>
 <script src="app.js"></script>
 <script src="hub/hub.js"></script>
 <script src="studio.js"></script>

@@ -377,6 +377,7 @@ function updatePosition() {
 const thumbHtml = (t) => { const u = t.thumb || t.cover; return u ? `<img loading="lazy" decoding="async" src="${esc(u)}" alt="">` : `<div class="ph">${ic('music')}</div>`; };
 
 function renderTrack(t, token) {
+  if($('#performers').open)$('#performers').close();
   window.refreshClip?.();
   $('#tArtist').textContent = t.title;
   $('#tTitle').textContent = t.artist || t.album || '';
@@ -393,11 +394,13 @@ function renderTrack(t, token) {
 
 async function setCover(t, token) {
   const img = $('#cover');
+  document.body.classList.remove('orbitCover');
   let data = null;
   if (t.cover) data = await api.imgData(t.cover);
   if (token !== P.token) return;
   if (data) img.src = data; else if (t.cover) img.src = t.cover; else img.removeAttribute('src');
   document.documentElement.style.setProperty('--poster',img.src ? 'url("'+img.src.replace(/["\\]/g,'')+'")' : 'url(brand.png)');
+  document.body.classList.toggle('orbitCover',img.hasAttribute('src'));
   setBg(data);
   document.body.classList.toggle('withArt',!!data);
   if ('mediaSession' in navigator) {
@@ -1139,7 +1142,24 @@ $('#sleep').onchange = e => {
 };
 
 let lyricsOpen = false, lyrics = [], activeLine = -1, lyricJob;
-let lyricFrame;
+let lyricFrame, lyricShift=0;
+function adjustLyrics(value,persist=true){
+  const id=cur()?.id;
+  lyricShift=Math.min(15000,Math.max(-15000,Number(value)||0));
+  if(persist&&id){
+    const saved=load('echo.lyricShift',{});
+    if(lyricShift)saved[id]=lyricShift;else delete saved[id];
+    save('echo.lyricShift',saved);
+  }
+  $('#shift').textContent=lyricShift?(lyricShift>0?'+':'')+(lyricShift/1000).toFixed(2).replace('.',',')+' с':'0 с';
+  lyricPosition();
+}
+$('#earlier').onclick=()=>adjustLyrics(lyricShift+250);
+$('#later').onclick=()=>adjustLyrics(lyricShift-250);
+$('#shift').onclick=()=>adjustLyrics(0);
+$('#genius').onclick=()=>{
+  const t=cur();if(t)api.genius([t.artist,t.title].filter(Boolean).join(' '));
+};
 function lyricLoop() {
   cancelAnimationFrame(lyricFrame);
   lyricPosition();
@@ -1147,20 +1167,21 @@ function lyricLoop() {
 }
 function lyricPosition() {
   if (!lyricsOpen || !lyrics.length || S.view !== 'player') return;
-  const index = lyrics.findLastIndex(line => line.time <= audio.currentTime);
+  const clock=audio.currentTime+lyricShift/1000;
+  const index = lyrics.findLastIndex(line => line.time <= clock);
   const box = $('#lyrics');
   const line = box.children[index];
   if (index !== activeLine) {
     box.children[activeLine]?.classList.remove('active');
     box.querySelector('.lit')?.classList.remove('lit');
     activeLine = index;
-    if (!line) return;
+    if(!line){box.scrollTop=0;return}
     line.classList.add('active');
     box.scrollTo({top:line.offsetTop-(box.clientHeight-line.offsetHeight)/2,
-      behavior:document.body.classList.contains('still') ? 'instant' : 'smooth'});
+      behavior:document.body.classList.contains('still')||audio.seeking||audio.playbackRate>1.25?'instant':'smooth'});
   }
   if (!line) return;
-  const word = audio.paused ? -1 : lyrics[index].tokens.findLastIndex(w => w.time <= audio.currentTime);
+  const word = audio.paused ? -1 : lyrics[index].tokens.findLastIndex(w => w.time <= clock);
   const next = line.children[word];
   const prev = line.querySelector('.lit');
   if (prev !== next) {
@@ -1170,26 +1191,31 @@ function lyricPosition() {
 }
 onMain('playing',lyricLoop);
 onMain('pause',lyricPosition);
+onMain('seeking',lyricPosition);
+onMain('seeked',lyricPosition);
 async function loadLyrics() {
   const t = cur(), box = $('#lyrics');
   lyricJob?.abort();
   const job = lyricJob = new AbortController();
   lyrics = []; activeLine = -1;
-  box.textContent = t ? 'Ищу текст в LRCLIB…' : 'Выберите трек';
-  box.scrollTop = 0;
-  if (!t) return;
-  const params = new URLSearchParams({ track_name: t.title, artist_name: t.artist || '', album_name: t.album || '', duration: Math.round(t.duration || 0) });
+  $('#timing').hidden=true;
+  $('#genius').hidden=!t;
+  box.textContent=t?'Ищу текст…':'Выберите трек';
+  box.scrollTop=0;
+  if(!t)return;
+  adjustLyrics(load('echo.lyricShift',{})[t.id],false);
   try {
-    const r = await fetch('https://lrclib.net/api/get?' + params, { signal: AbortSignal.any([job.signal, AbortSignal.timeout(12000)]) });
-    if (r.status === 404) { if (!job.signal.aborted) box.textContent = 'Для этого трека нет текста'; return; }
-    if (!r.ok) throw Error();
-    const json = await r.json();
-    if (job.signal.aborted) return;
+    const json=await SongInfo.lookup(t,t.duration||(!audio.paused?audio.duration:0),job.signal);
+    if(job.signal.aborted||cur()!==t)return;
+    if(!json){box.textContent='Текст не найден. Попробуйте поиск на Genius.';return}
     lyrics = parseLrc(json.syncedLyrics || '');
     if (!lyrics.length) { box.textContent = json.plainLyrics || 'Для этого трека нет текста'; return; }
+    $('#timing').hidden=false;
     box.innerHTML = lyrics.map((l,i) => {
       const end = lyrics[i+1]?.time ?? (dur() > l.time ? dur() : l.time+5);
-      l.tokens = Discovery.timedWords(l.words,l.time,end);
+      // Avoid stretching a short line over an instrumental break.
+      const limit=Math.max(2.5,l.words.trim().split(/\s+/).length*.65);
+      l.tokens=Discovery.timedWords(l.words,l.time,Math.min(end,l.time+limit),l.offset);
       const tokens = l.tokens.map(w => '<span>'+esc(w.text)+'</span>').join(' ');
       return '<button data-line="'+i+'">'+tokens+'</button>';
     }).join('');
@@ -1198,12 +1224,12 @@ async function loadLyrics() {
 }
 $('#lyrics').onclick = e => {
   const line = e.target.closest('[data-line]');
-  if (line && isFinite(audio.duration)) audio.currentTime = lyrics[+line.dataset.line].time;
+  if (line && isFinite(audio.duration)) audio.currentTime=Math.max(0,Math.min(audio.duration,lyrics[+line.dataset.line].time-lyricShift/1000));
 };
 $('#lyricsToggle').onclick = () => {
   lyricsOpen = !lyricsOpen;
   $('#v-player').classList.toggle('reading', lyricsOpen);
-  $('#lyrics').hidden = !lyricsOpen;
+  $('#lyricsPanel').hidden = !lyricsOpen;
   $('#lyricsToggle').textContent = lyricsOpen ? 'Скрыть текст' : 'Текст';
   if (lyricsOpen) loadLyrics(); else lyricJob?.abort();
 };
@@ -1297,10 +1323,11 @@ $('#mixes').onclick = e => {
 async function showArtist(name,id,portrait){
   const token=++S.navTok;
   openList({title:name,loading:true});
-  const known=[...S.queue,...S.history,...S.local].filter(t=>t.artist===name);
+  const matches=t=>SongInfo.byArtist(t,{name,id});
+  const known=[...S.queue,...S.history,...S.local].filter(matches);
   let songs=[];
   if(id&&S.user){
-    try{songs=await api.ym('artistTracks',id)}catch(e){toast(errMsg(e))}
+    try{songs=(await api.ym('artistTracks',id)).filter(matches)}catch(e){toast(errMsg(e))}
   }
   if(S.navTok!==token||S.view!=='list')return;
   const ranked=songs.length>0;
@@ -1309,7 +1336,7 @@ async function showArtist(name,id,portrait){
   const hero=$('#artistProfile');
   const art=portrait||songs.find(t=>t.cover)?.cover;
   hero.hidden=false;
-  hero.innerHTML='<div class="portrait">'+(art?'<img alt="" src="'+esc(art)+'">':ic('user'))+'<div><small>Артист</small><h1>'+esc(name)+'</h1></div></div>';
+  hero.innerHTML='<div class="portrait">'+(portrait?'<img alt="" src="'+esc(portrait)+'">':ic('user'))+'<div><small>Артист</small><h1>'+esc(name)+'</h1></div></div>';
   if(art)hero.querySelector('.portrait').style.backgroundImage='linear-gradient(90deg,#101012fa,#121214aa),url("'+art.replace(/["\\]/g,'')+'")';
   const albums=new Set();
   const recent=songs.filter(t=>t.year).sort((a,b)=>b.year-a.year).filter(t=>{
@@ -1325,9 +1352,39 @@ async function showArtist(name,id,portrait){
     };
   }
 }
-$('#tTitle').onclick=()=>{
+const artistDialog=$('#performers');
+artistDialog.querySelector('header button').onclick=()=>artistDialog.close();
+$('#tTitle').onclick=async()=>{
   const t=cur();if(!t?.artist)return;
   if(t.source==='echo')return window.openEchoArtist(t.artist);
-  showArtist(t.artist,t.artistId,null);
+  if(!t.credits?.length&&t.source==='ym'&&S.user){
+    try{
+      const detail=(await api.ym('tracksByIds',[t.id])).find(a=>a.id===t.id);
+      if(detail?.credits?.length)t.credits=detail.credits;
+    }catch{/* Older saved tracks still have their display credits. */}
+    if(t!==cur()||S.view!=='player')return;
+  }
+  const credits=SongInfo.credits(t);
+  const open=async a=>{
+    if(artistDialog.open)artistDialog.close();
+    let {name,id,portrait}=a;
+    if(!id&&t.source==='ym'&&S.user){
+      try{
+        const results=(await api.ym('search',name)).artists.filter(v=>v.name.toLowerCase()===name.toLowerCase());
+        if(results.length===1){id=results[0].id;portrait=results[0].cover}
+      }catch{}
+      if(t!==cur()||S.view!=='player')return;
+    }
+    return showArtist(name,id,portrait);
+  };
+  if(credits.length===1)return open(credits[0]);
+  const list=artistDialog.querySelector('div');
+  list.replaceChildren(...credits.map(a=>{
+    const button=document.createElement('button');
+    button.innerHTML=(a.portrait?'<img alt="" src="'+esc(a.portrait)+'">':ic('user'))+'<span>'+esc(a.name)+'</span>';
+    button.onclick=()=>open(a);
+    return button;
+  }));
+  if(credits.length&&!artistDialog.open)artistDialog.showModal();
 };
 $('#tTitle').onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();$('#tTitle').click()}};

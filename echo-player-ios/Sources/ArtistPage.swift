@@ -25,7 +25,7 @@ struct ArtistPage: View {
                     }
                     LinearGradient(colors:[.black.opacity(0.08),.black.opacity(0.92)],startPoint:.top,endPoint:.bottom)
                     HStack(spacing:12) {
-                        CoverView(url:portrait ?? tracks.first?.cover,size:76,round:true)
+                        CoverView(url:portrait,size:76,round:true)
                         VStack(alignment:.leading){
                             Label("Артист",systemImage:"music.mic").font(.subheadline)
                             Text(name).font(.title.bold()).lineLimit(2)
@@ -48,8 +48,48 @@ struct ArtistPage: View {
             }.padding(16).buttonStyle(.plain)
         }.task(id:artistID){
             tracks=seed
-            if let artistID,let songs=try? await p.api.artistTracks(artistID), !songs.isEmpty { tracks=songs }
+            if let artistID,let songs=try? await p.api.artistTracks(artistID), !songs.isEmpty {
+                let credit=ArtistCredit(id:artistID,name:name,portrait:portrait)
+                let matches=songs.filter{credit.appears(on:$0)}
+                if !matches.isEmpty { tracks=matches }
+            }
             busy=false
         }.miniPlayerInset()
+    }
+}
+
+struct ArtistChooser: View {
+    @EnvironmentObject private var p:Player
+    let track:Track
+    @State private var credits:[ArtistCredit]?
+    var body:some View {
+        Group {
+            if let names=credits ?? track.credits, !names.isEmpty {
+                if names.count == 1 {
+                    page(names[0])
+                } else {
+                    List {
+                        ForEach(names,id:\.self){ entry in
+                            NavigationLink { page(entry) } label: {
+                                HStack(spacing:12){
+                                    CoverView(url:entry.portrait,size:52,round:true)
+                                    Text(entry.name).font(.headline)
+                                }.padding(.vertical,4)
+                            }
+                        }
+                    }.navigationTitle("Исполнители").navigationBarTitleDisplayMode(.inline)
+                }
+            } else { ProgressView() }
+        }.task(id:track.id){
+            guard track.credits?.isEmpty != false else { return }
+            var names=track.artists
+            if p.user != nil, let refreshed=try? await p.api.tracks([track.id]).first,
+               !refreshed.artists.isEmpty { names=refreshed.artists }
+            if !Task.isCancelled { credits=names }
+        }
+    }
+    private func page(_ artist:ArtistCredit)->some View {
+        ArtistPage(name:artist.name,artistID:artist.id,portrait:artist.portrait,
+                   seed:p.queue.filter{artist.appears(on:$0)})
     }
 }

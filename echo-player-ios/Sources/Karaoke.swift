@@ -3,7 +3,7 @@ import SwiftUI
 struct TimedWord {
     var text: String
     var time: Double
-    static func split(_ text:String,start:Double,end:Double) -> [Self] {
+    static func split(_ text:String,start:Double,end:Double,offsetSeconds:Double=0) -> [Self] {
         var points = [(Double,String)]()
         let pieces = text.components(separatedBy:"<")
         if let first = pieces.first, !first.isEmpty { points.append((start,first)) }
@@ -11,7 +11,7 @@ struct TimedWord {
             let parts = part.components(separatedBy:">")
             let stamp = parts[0].split(separator:":")
             if parts.count == 2, stamp.count == 2, let m = Double(stamp[0]), let s = Double(stamp[1]), (60*m+s).isFinite {
-                points.append((60*m+s,parts[1]))
+                points.append((60*m+s-offsetSeconds,parts[1]))
             } else { points.append((points.last?.0 ?? start,"<"+part)) }
         }
         var output = [Self]()
@@ -75,6 +75,6 @@ struct KaraokeLine: View {
                     .scaleEffect(motion && hot && look.entrance == "zoom" ? 1.08 : 1)
                     .offset(y:motion && hot && look.entrance == "rise" ? -4 : 0)
             }
-        }.animation(motion ? .easeInOut(duration:0.16) : nil,value:active)
+        }.animation(motion ? .easeOut(duration:0.075) : nil,value:active)
     }
 }

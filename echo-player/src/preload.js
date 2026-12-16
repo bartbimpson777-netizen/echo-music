@@ -4,6 +4,7 @@ const call = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
 
 contextBridge.exposeInMainWorld('api', {
   platform: process.platform,
+  genius: query=>call('lyrics:genius',query),
   openService: name => call('service:open',name),
   echoSession: token => call('echo:session',token),
   youtubeInfo: id => call('youtube:info',id),

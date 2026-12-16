@@ -81,7 +81,15 @@ final class YandexAPI {
     func mapTrack(_ t: [String: Any]) -> Track? {
         guard let id = Json.str(t["id"]) ?? Json.str(t["realId"]) else { return nil }
         let album = Json.arr(t["albums"]).first ?? [:]
-        let artists = Json.arr(t["artists"]).compactMap { Json.str($0["name"]) }.joined(separator: ", ")
+        var seen=Set<String>()
+        let credits=Json.arr(t["artists"]).compactMap { row -> ArtistCredit? in
+            guard let name=Json.str(row["name"]),!name.isEmpty else { return nil }
+            let id=Json.str(row["id"])
+            guard seen.insert(id ?? name).inserted else { return nil }
+            let uri=Json.str(Json.dict(row["cover"])["uri"]) ?? Json.str(row["coverUri"])
+            return ArtistCredit(id:id,name:name,portrait:coverURL(uri,400))
+        }
+        let artists=credits.map(\.name).joined(separator:", ")
         var title = Json.str(t["title"]) ?? ""
         if let v = Json.str(t["version"]), !v.isEmpty { title += " (\(v))" }
         return Track(id: id, albumId: Json.str(album["id"]), title: title, artist: artists,
@@ -89,7 +97,7 @@ final class YandexAPI {
                      cover: coverURL(Json.str(t["coverUri"]) ?? Json.str(t["ogImage"]), 400),
                      duration: Json.num(t["durationMs"]) / 1000,
                      available: (t["available"] as? Bool) ?? true, genre:Json.str(album["genre"]), year:album["year"] as? Int,
-                     clip:Json.str(t["backgroundVideoUri"]),artistID:Json.str(Json.arr(t["artists"]).first?["id"]))
+                     clip:Json.str(t["backgroundVideoUri"]),artistID:credits.first?.id,credits:credits)
     }
 
     private func ref(_ t: [String: Any]) -> String? {

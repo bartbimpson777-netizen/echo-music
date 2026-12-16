@@ -17,13 +17,16 @@ const coverUrl = (uri, size) => (uri ? 'https://' + uri.replace('%%', `${size}x$
 function mapTrack(t) {
   if (!t || (t.id == null && t.realId == null)) return null;
   const album = (t.albums && t.albums[0]) || {};
+  const credits=Array.from(new Map((t.artists||[]).filter(a=>a?.name).map(a=>[
+    String(a.id??a.name),{id:a.id==null?null:String(a.id),name:a.name,portrait:coverUrl(a.cover?.uri||a.coverUri,400)}
+  ])).values());
   return {
     source: 'ym',
     id: String(t.id ?? t.realId),
     albumId: album.id != null ? String(album.id) : null,
     title: t.title + (t.version ? ` (${t.version})` : ''),
-    artist: (t.artists || []).map((a) => a.name).join(', '),
-    artistId: t.artists && t.artists[0] ? String(t.artists[0].id) : null,
+    artist: credits.map(a=>a.name).join(', '),
+    artistId: credits[0]?.id||null, credits,
     album: album.title || '',
     clip: t.backgroundVideoUri || null,
     genre: album.genre, year: album.year,

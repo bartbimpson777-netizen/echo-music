@@ -49,6 +49,10 @@ final class Player: ObservableObject {
     @Published var index = -1
     @Published var isPlaying = false
     @Published var position: Double = 0
+    var lyricClock:Double {
+        let now=player.currentTime().seconds
+        return now.isFinite ? now : position
+    }
     @Published var duration: Double = 0
     @Published var mode: Mode = .normal
     @Published var shuffle = false
@@ -440,7 +444,7 @@ final class Player: ObservableObject {
         timeObs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.05, preferredTimescale: 100), queue: .main) { [weak self] t in
             Task { @MainActor in
                 guard let self = self, self.player === observed else { return }
-                let s = t.seconds
+                let s = observed.currentTime().seconds
                 if s.isFinite {
                     let changed = floor(s) != floor(self.position)
                     self.position = s

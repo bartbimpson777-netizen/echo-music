@@ -30,11 +30,11 @@ const Discovery = (() => {
       return count < 2;
     });
   }
-  function timedWords(text,start,end) {
+  function timedWords(text,start,end,offsetSeconds=0) {
     const points = [];
     const chunks = text.split(/<(\d+):(\d+(?:\.\d+)?)>/);
     if (chunks[0]) points.push([start,chunks[0]]);
-    for (let i=1;i<chunks.length;i+=3) points.push([Number(chunks[i])*60+Number(chunks[i+1]),chunks[i+2]]);
+    for (let i=1;i<chunks.length;i+=3) points.push([Number(chunks[i])*60+Number(chunks[i+1])-offsetSeconds,chunks[i+2]]);
     return points.flatMap(([time,label],i) => {
       const words = label.trim().split(/\s+/).filter(Boolean);
       const length = words.reduce((n,w) => n+w.length+1,0);

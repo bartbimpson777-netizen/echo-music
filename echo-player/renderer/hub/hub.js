@@ -42,7 +42,15 @@
       ${signup?btn('login','Уже есть аккаунт','bare'):btn('register','Создать аккаунт')}
       ${page.startsWith('services')?btn('import','Перенести плейлист из файла'):btn('catalog','Релизы Echo')}${btn('settings','Настройки','bare')}`);
   }
-  const face=p=>`<div class="face ${esc(p.frame||'')}">${p.avatar?'<img alt="" src="'+media(p.avatar)+'">':esc((p.name||p.handle)[0].toUpperCase())}</div>`;
+  const skies={eclipse:'Затмение',tide:'Глубина',gaze:'Взгляд'};
+  const colors={eclipse:'#CCD5E7',tide:'#75DCFF',gaze:'#FF475B'};
+  const sky=p=>Object.hasOwn(skies,p?.effect)?p.effect:'';
+  const frame=p=>!Object.hasOwn(skies,p.frame)?'':`<svg class="jewel" viewBox="0 0 120 120" aria-hidden="true">
+    <circle cx="60" cy="60" r="51" stroke="currentColor" stroke-width="3" fill="none"/>
+    <g class="orbiting"><circle cx="60" cy="60" r="55" stroke="#fff" stroke-width="1.5" stroke-dasharray="73 42" fill="none"/>
+    <path fill="${p.frame==='tide'?'#ffe3a0':'white'}" d="M20 9l3 9 9 3-9 3-3 10-3-10-10-3 10-3zM106 73l2 6 7 2-7 2-2 7-2-7-7-2 7-2zM50 108l2 5 6 2-6 1-2 5-2-5-6-1 6-2z"/></g>
+    ${p.frame==='tide'?'<path class="swell" fill="none" stroke="#70e7ff" stroke-width="5" d="M11 69C48 134 69 44 110 65"/>':p.frame==='gaze'?'<path fill="#ff2540" stroke="#24000b" stroke-width="2" d="M17 36Q9 23 13 0Q18 14 41 12ZM103 36Q111 23 107 0Q102 14 79 12Z"/>':''}</svg>`;
+  const face=p=>`<div class="face ${esc(p.frame||'')}">${p.avatar?'<img alt="" src="'+media(p.avatar)+'">':esc((p.name||p.handle)[0].toUpperCase())}${frame(p)}</div>`;
   function song(t){
     if(!t)return '';
     const n=songList.push(t)-1;
@@ -51,14 +59,14 @@
   }
   function card(p){
     const fx=p.effect||'none';
-    return `<div class="person" style="--tint:${esc(p.color||'#ff9678')}">
+    return `<div class="person ${sky(p)} ${p.banner?'custom':''}" style="--tint:${esc(p.color||'#ff9678')}">
      <div class="banner" ${p.banner?'style="background-image:url('+media(p.banner)+')"':''}></div>
-     <div class="fx ${esc(fx)}">${['stars','sakura'].includes(fx)?Array.from({length:26},(_,i)=>`<i style="left:${i*29%101}%;animation-delay:-${i*1.17}s;font-size:${10+i%6*2}px">${fx==='stars'?'✦':'✿'}</i>`).join(''):''}</div>
+     <div class="artScene"></div><div class="fx ${esc(fx)}">${sky(p)||['stars','sakura'].includes(fx)?Array.from({length:26},(_,i)=>`<i style="left:${i*29%101}%;animation-delay:-${i*1.17}s;font-size:${10+i%6*2}px">${fx==='sakura'?'✿':'✦'}</i>`).join(''):''}</div>
      ${face(p)}<h1>${esc(p.name||p.handle)} ${p.role==='listener'?'':'<span class="badgeEcho">'+(p.role==='admin'?'Владелец':'✓ Артист')+'</span>'}</h1>
      <aside>@${esc(p.handle)}　${esc(p.status)}</aside><p>${esc(p.bio)}</p>
      ${p.favorite?'<small>Любимый трек</small>'+song(p.favorite):''}</div>`;
   }
-  const row=p=>btn('person:'+p.handle,face(p)+'<span>'+esc(p.name||p.handle)+'<small>@'+esc(p.handle)+(p.role==='artist'?' · Артист':'')+'</small></span>›','entry');
+  const row=p=>btn('person:'+p.handle,face(p)+'<span>'+esc(p.name||p.handle)+'<small>@'+esc(p.handle)+(p.role==='artist'?' · Артист':'')+'</small></span>›','entry nameplate '+sky(p));
   function profile(){
     paint('Профиль',card(me)+btn('edit','Изменить профиль','hot')+
      (me.role==='artist'?btn('studio','Студия артиста')+btn('person:'+me.handle,'Моя страница артиста'):'')+
@@ -68,20 +76,23 @@
   function edit(){
     draft={color:'#ff997b',...me};
     const select=(name,labels)=>'<select name="'+name+'">'+Object.entries(labels).map(([v,l])=>'<option value="'+v+'" '+(draft[name]===v?'selected':'')+'>'+l+'</option>').join('')+'</select>';
-    paint('Мой стиль',`<div id="sample">${card(draft)}</div><form data-form="edit">
+    paint('Мой стиль',`<div class="styling"><div id="sample">${card(draft)}</div><form data-form="edit">
+      <h2>Наборы</h2><div class="themes">${Object.entries(skies).map(([key,label])=>btn('style:'+key,'<i></i>'+label,key)).join('')}</div>
+      <div class="line"><label>Эффект ${select('effect',{none:'Нет',...skies,stars:'Звездопад',sakura:'Сакура',aurora:'Полярное небо'})}</label>
+      <label>Рамка ${select('frame',{none:'Нет',...skies,comet:'Комета',halo:'Северное сияние',petals:'Жемчуг'})}</label></div>
+      <label class="line">Цвет ${field('color','Цвет','color','value="'+draft.color+'"')}</label>
       <div class="line">${btn('photo:avatar','Аватар')}${btn('photo:banner','Баннер')}</div>
       <small>Фото или GIF до 6 МБ. Загруженные изображения доступны по ссылке.</small>
       <input type=file hidden accept="image/*" id="photoPick">
       ${['name','status','bio'].map((k,i)=>field(k,['Имя','Статус','О себе'][i],'text','maxlength="'+[60,80,500][i]+'" value="'+esc(draft[k])+'"')).join('')}
-      <label class="line">Цвет ${field('color','Цвет','color','value="'+draft.color+'"')}</label>
-      Рамка ${select('frame',{none:'Без рамки',comet:'Комета',halo:'Северное сияние',petals:'Жемчуг'})}
-      Эффект ${select('effect',{none:'Без эффекта',stars:'Звездопад',sakura:'Сакура',aurora:'Полярное небо'})}
       ${current?btn('favorite','Закрепить · '+esc(current.title)):''}${btn('unpin','Убрать любимый трек','bare')}
-      <button class="hot">Сохранить</button></form>`,'profile');
+      <button class="hot">Сохранить</button></form></div>`,'profile');
     el('form').oninput=e=>{if(e.target.name){draft[e.target.name]=e.target.value;preview()}};
+    preview();
     el('#photoPick').onchange=e=>attempt(()=>photo(e.target.files[0]));
   }
-  function preview(){if(el('#sample')){songList=[];el('#sample').innerHTML=card(draft)}}
+  function preview(){if(el('#sample')){songList=[];el('#sample').innerHTML=card(draft);
+    root.querySelectorAll('.themes button').forEach(b=>b.setAttribute('aria-pressed',b.className===draft.frame&&draft.effect===draft.frame))}}
   async function photo(blob){
     if(!blob)return;
     const target=pending, owner=draft;
@@ -149,6 +160,12 @@
     if(!/^[a-z0-9_]{1,24}$/.test(name))return;
     paint('@'+esc(name),`<aside id="streak"></aside><div class="chatlog" role="log" aria-label="Переписка"></div>
       <form data-form="chat" data-name="${name}"><div id="sendTrack"></div><div class="line">${field('text','Сообщение','text','required maxlength="1000" autocomplete="off"')}<button class="hot tiny" aria-label="Отправить">↑</button></div></form>`,'friends');
+    const peer=contacts.find(u=>u.handle===name);
+    if(peer){
+      const header=el('header');
+      header.className='nameplate '+sky(peer);
+      el('header h1').innerHTML=face(peer)+'<span>'+esc(peer.name||peer.handle)+'</span>';
+    }
     fitChat();renderShare(name);
     const box=el('.chatlog'), user=me.handle, entries=new Map(), outbox=new Map();
     let cursor=0, reading=false, initialized=false;
@@ -324,6 +341,12 @@
           await request('/logout',{});session='';me=null;sharing=false;
           send('session','');send('avatar','');return open('profile');
         case 'play':return send('play',songList[+a]);
+        case 'style':
+          if(!Object.hasOwn(skies,a))return;
+          for(const [key,value] of Object.entries({effect:a,frame:a,color:colors[a]})){
+            draft[key]=value;el('[name='+key+']').value=value;
+          }
+          return preview();
         case 'photo':
           pending=a;
           if(native)return send('photo');

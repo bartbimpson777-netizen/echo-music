@@ -51,8 +51,8 @@ struct RootView: View {
                 NavigationStack { WaveView().toolbar(.hidden,for:.navigationBar) }.tabItem { Label("Главная", systemImage: "house.fill") }.tag(1)
                 SearchView().id(p.profileRevision).tabItem { Label("Поиск", systemImage: "magnifyingglass") }.tag(2)
                 LibraryView().id(p.profileRevision).tabItem { Label("Музыка", systemImage: "music.note.list") }.tag(3)
-                Hub("friends").tabItem { Label("Друзья",systemImage:"person.2.fill") }.tag(5)
-                Hub("profile").tabItem { Label("Профиль", systemImage: "person.fill") }.tag(4)
+                SocialRoot(friends:true).tabItem { Label("Друзья",systemImage:"person.2.fill") }.tag(5)
+                SocialRoot().tabItem { Label("Профиль", systemImage: "person.fill") }.tag(4)
             }
             .tint(Color(hex:look.accent))
             .fullScreenCover(isPresented:$p.fullPlayer) {
@@ -135,6 +135,7 @@ struct LoginWebView: UIViewRepresentable {
 // MARK: - Экран плеера
 
 struct NowPlayingView: View {
+    @Environment(\.scenePhase) private var scene
     @EnvironmentObject var look: Look
     @EnvironmentObject var community: Community
     @State private var customize = false
@@ -158,7 +159,7 @@ struct NowPlayingView: View {
                 }
             }
             .frame(width:geo.size.width,height:geo.size.height)
-            .background { backdrop.ignoresSafeArea().allowsHitTesting(false) }
+            .background { if scene != .background { backdrop.ignoresSafeArea().allowsHitTesting(false) } }
             .contentShape(Rectangle())
             .simultaneousGesture(DragGesture(minimumDistance:50).onEnded { v in
                 guard !dragging, v.startLocation.y < geo.size.height-252 else { return }
@@ -212,7 +213,7 @@ struct NowPlayingView: View {
                         Image(systemName: "ellipsis").frame(width: 44, height: 44)
                     }
                 }
-                if lyrics {
+                if lyrics && scene != .background {
                     titles.layoutPriority(1)
                     Lyrics().frame(maxHeight: .infinity).clipped()
                 } else {
@@ -234,7 +235,7 @@ struct NowPlayingView: View {
             .animation(reduce || !look.motion ? nil : .easeInOut(duration:0.4),value:p.current?.id)
             .sheet(item:$artist){ t in
                 NavigationStack {
-                    if t.id.hasPrefix("echo:"){ Hub("person:"+t.artist) }
+                    if t.id.hasPrefix("echo:"){ ArtistByHandle(handle:t.artist) }
                     else { ArtistChooser(track:t) }
                 }.presentationDragIndicator(.visible)
             }
@@ -474,13 +475,16 @@ struct TrackListView: View {
     @StateObject private var model: TrackListModel
     var title: String
 
-    init(title: String, source: @escaping () async throws -> ListSource) {
+    var playlist:PlaylistInfo?
+    init(title: String, playlist:PlaylistInfo? = nil, source: @escaping () async throws -> ListSource) {
         self.title = title
+        self.playlist=playlist
         _model = StateObject(wrappedValue: TrackListModel(source: source))
     }
 
     var body: some View {
         List {
+            if let playlist { MixHeading(title:title,tracks:model.tracks,remote:playlist.cover,total:playlist.count) }
             if model.loading {
                 HStack { Spacer(); ProgressView(); Spacer() }.listRowBackground(Color.clear)
             }
@@ -502,11 +506,11 @@ struct TrackListView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .navigationTitle(title)
+        .navigationTitle(playlist == nil ? title : "")
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
-                Button { p.playAll(model.tracks, shuffled: false) } label: { Image(systemName: "play.fill") }
-                Button { p.playAll(model.tracks, shuffled: true) } label: { Image(systemName: "shuffle") }
+                if playlist == nil { Button { p.playAll(model.tracks, shuffled: false) } label: { Image(systemName: "play.fill") }
+                Button { p.playAll(model.tracks, shuffled: true) } label: { Image(systemName: "shuffle") } }
             }
         }
         .task { await model.start() }
@@ -563,7 +567,7 @@ struct LibraryView: View {
                     NavigationLink { MyMixes() } label: { Label("Мои плейлисты",systemImage:"square.grid.2x2") }
                     NavigationLink { Hub("catalog") } label: { Label("Релизы Echo",systemImage:"music.note") }
                     NavigationLink { ServicesView() } label: { Label("Сервисы", systemImage: "headphones") }
-                    NavigationLink { Hub("friends") } label: { Label("Люди в Echo",systemImage:"person.2") }
+                    Button {p.tab=5} label: { Label("Люди в Echo",systemImage:"person.2") }
                     NavigationLink { TrackListView(title: "История") { .tracks(p.history) } }
                         label: { Label("История", systemImage: "clock") }
                     NavigationLink { QueueView() } label: { Label("Очередь", systemImage: "list.bullet") }
@@ -574,7 +578,7 @@ struct LibraryView: View {
                     } else {
                         NavigationLink { TrackListView(title: "Избранное") { .refs(try await p.api.likedRefs()) } }
                             label: { Label("Избранное", systemImage: "heart.fill") }
-                        NavigationLink { PlaylistsView() } label: { Label("Плейлисты", systemImage: "square.grid.2x2") }
+
                     }
                 }
             }
@@ -582,40 +586,6 @@ struct LibraryView: View {
             .navigationTitle("Библиотека")
             .miniPlayerInset()
         }
-    }
-}
-
-struct PlaylistsView: View {
-    @EnvironmentObject var p: Player
-    @State private var items: [PlaylistInfo] = []
-    @State private var loading = true
-
-    var body: some View {
-        List {
-            if loading { HStack { Spacer(); ProgressView(); Spacer() }.listRowBackground(Color.clear) }
-            ForEach(items) { pl in
-                NavigationLink {
-                    TrackListView(title: pl.title) { .refs(try await p.api.playlistRefs(uid: pl.uid, kind: pl.kind)) }
-                } label: {
-                    HStack(spacing: 12) {
-                        CoverView(url: pl.cover, size: 48)
-                        VStack(alignment: .leading) {
-                            Text(pl.title).lineLimit(1)
-                            Text("\(pl.count) треков").font(.footnote).foregroundColor(.white.opacity(0.5))
-                        }
-                    }
-                }
-                .listRowBackground(Color.clear)
-            }
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .navigationTitle("Плейлисты")
-        .task {
-            items = (try? await p.api.playlists()) ?? []
-            loading = false
-        }
-        .miniPlayerInset()
     }
 }
 
@@ -635,9 +605,9 @@ struct WaveView: View {
                     ScrollView(.horizontal,showsIndicators:false) {
                         HStack(spacing:14) {
                             ForEach(p.mixes) { mix in
-                                Button { p.playAll(mix.tracks,shuffled:false) } label: {
+                                NavigationLink { MixDetail(id:mix.id) } label: {
                                     VStack(alignment:.leading) {
-                                        CoverView(url:mix.tracks.first?.cover,size:145,radius:14)
+                                        MixCover(title:mix.title,tracks:mix.tracks,local:mix.artURL).frame(width:145,height:145)
                                         Text(mix.title).font(.headline).lineLimit(1)
                                     }.frame(width:145)
                                 }.buttonStyle(.plain)

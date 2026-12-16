@@ -599,3 +599,30 @@ body.still .view{animation:none}
 #shift{font-variant-numeric:tabular-nums;min-width:74px}
 #lyrics button{transition:transform .15s,color .09s}
 #lyrics span{transition:transform .09s,color .05s,text-shadow .05s}
+
+/* Album art is shared by library, collection, detail and edit screens. */
+#v-grid,#v-list:has(#albumHeading:not([hidden])){padding:2rem max(6vw,calc((100vw - 82rem)/2)) 6rem}
+#v-grid .list-head{align-items:center;flex-wrap:wrap;margin-bottom:2rem}
+#filterMix{background:#19191c;border:0;border-radius:30px;font-size:1.05rem;padding:0 1.2rem;width:17rem;min-height:42px}
+#grid{grid-template-columns:repeat(auto-fill,minmax(min(15.5rem,45%),1fr));gap:2rem 1.5rem;align-items:start}
+#grid :is(h4,.empty,[data-login]){grid-column:1/-1;justify-self:start}
+#grid h4{font-size:1.55rem;margin-top:1rem}
+#mixes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.2rem;margin:1rem 0}
+:is(#mixes,#grid) .card{padding:0;background:none;min-width:0;text-align:left}
+:is(#mixes,#grid) .card b{font-size:1.2rem;font-weight:600}
+:is(#mixes,#grid) .card span{color:#aaa}
+.mixArt{width:100%;aspect-ratio:1;overflow:hidden;display:grid;border-radius:14px;background-size:cover;background-position:center;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.mixArt.tiles{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+.card .mixArt img,.mixArt img{width:100%;height:100%;object-fit:cover;display:block;border-radius:0;outline:0;transition:transform .25s}
+.card:hover .mixArt img{transform:scale(1.04)}
+#albumHeading{float:left;margin-right:2.1rem;margin-bottom:2rem}
+#albumHeading .mixArt{width:clamp(160px,19vw,300px)}
+#backAlbums{margin:0 0 1.4rem}
+#albumHeading:not([hidden])+.list-head{padding-top:5rem;display:grid;justify-content:start;overflow-wrap:anywhere}
+#albumHeading:not([hidden])+.list-head #lTitle{font-size:clamp(2rem,3.8vw,5rem);letter-spacing:-.04em}
+#rows{clear:both}
+#coverSample{max-width:185px;margin:14px auto}
+#editMix #albumName{margin-block:16px;width:100%;background:#272729;color:white;border:0;padding:14px;border-radius:12px}
+#editMix .option,#deleteAlbum{min-height:44px}
+#deleteAlbum{color:#ff898a;margin-top:16px}
+#editRows{max-height:28vh;overflow-y:auto}

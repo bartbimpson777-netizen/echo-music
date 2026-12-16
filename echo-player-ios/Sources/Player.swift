@@ -5,6 +5,7 @@ import MediaPlayer
 import Combine
 import SwiftUI
 import UIKit
+import ImageIO
 
 enum ColorExtract {
     /// 24x24 пикселя обложки -> два акцентных цвета для фона
@@ -121,9 +122,78 @@ final class Player: ObservableObject {
     private var pendingVia = false
     private var pendingJob:Task<Void,Never>?
     private var wantsPlay = false
+    private var interrupted = false
+    private var idleUI = false
+    private var handoff = UIBackgroundTaskIdentifier.invalid
+    private var artwork: MPMediaItemArtwork?
+    private var retryAfter = Date.distantPast
+
+    // Only cover the network gap between items. Continuous playback uses the
+    // audio background mode, not a renewing UIKit background task.
+    private func beginHandoff() {
+        guard idleUI, wantsPlay, !interrupted, handoff == .invalid else { return }
+        handoff = UIApplication.shared.beginBackgroundTask(withName:"Echo track change") { [weak self] in
+            self?.endHandoff()
+        }
+    }
+    private func endHandoff() {
+        guard handoff != .invalid else { return }
+        let id = handoff
+        handoff = .invalid
+        UIApplication.shared.endBackgroundTask(id)
+    }
+    private func startAudio() {
+        guard wantsPlay, !interrupted, player.currentItem != nil else { return }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            if session.category != .playback { try session.setCategory(.playback,mode:.default) }
+            try session.setActive(true)
+            player.play()
+        } catch {
+            endHandoff()
+            toast("Не удалось включить звук. Нажмите воспроизведение ещё раз.")
+        }
+    }
+    private func observeAudio() {
+        let center = NotificationCenter.default
+        center.publisher(for:UIApplication.didEnterBackgroundNotification).receive(on:DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else {return}
+                self.idleUI=true
+                if self.player.timeControlStatus != .playing { self.beginHandoff() }
+                self.transitionTick()
+            }.store(in:&bag)
+        center.publisher(for:UIApplication.willEnterForegroundNotification).receive(on:DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.idleUI=false
+                self?.endHandoff()
+            }.store(in:&bag)
+        center.publisher(for:AVAudioSession.interruptionNotification).receive(on:DispatchQueue.main)
+            .sink { [weak self] notification in
+                guard let self, let raw=notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                    let kind=AVAudioSession.InterruptionType(rawValue:raw) else { return }
+                if kind == .began {
+                    self.interrupted=true
+                    self.endHandoff()
+                } else {
+                    self.interrupted=false
+                    let flags=notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+                    if AVAudioSession.InterruptionOptions(rawValue:flags).contains(.shouldResume) {
+                        self.startAudio()
+                    } else { self.pause() }
+                }
+            }.store(in:&bag)
+        center.publisher(for:AVAudioSession.routeChangeNotification).receive(on:DispatchQueue.main)
+            .sink { [weak self] note in
+                if (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                    self?.pause()
+                }
+            }.store(in:&bag)
+    }
     private func cancelStandby() {
         pendingJob?.cancel()
         pendingJob=nil
+        retryAfter = .distantPast
         player.actionAtItemEnd = .pause
         if let item=standby, item !== player.currentItem, player.items().contains(item) {
             player.remove(item)
@@ -146,13 +216,21 @@ final class Player: ObservableObject {
     }
     // One output clock. AVFoundation buffers the next item without running a second player.
     private func transitionTick() {
-        guard wantsPlay, started, duration>0, player.timeControlStatus == .playing,
-              pendingTrack == nil, (duration-position)/Double(playbackSpeed) <= 30,
+        guard wantsPlay, started, !interrupted, player.timeControlStatus == .playing,
+              pendingTrack == nil, Date() >= retryAfter,
+              duration <= 0 || (duration-position)/Double(playbackSpeed) <= (idleUI ? 90 : 45),
               let i=upcoming, let active=player.currentItem else { return }
         let track=queue[i], stamp=token
         pendingIndex=i
         pendingTrack=track
         pendingJob=Task {
+            defer {
+                if !Task.isCancelled, stamp==token, standby==nil {
+                    pendingTrack=nil
+                    pendingIndex = -1
+                    retryAfter=Date().addingTimeInterval(5)
+                }
+            }
             guard let (url,via)=try? await resolve(track), !Task.isCancelled,
                   stamp==token, player.currentItem === active, i==upcoming else { return }
             let item=AVPlayerItem(url:url)
@@ -178,7 +256,7 @@ final class Player: ObservableObject {
         loadCover(track,token)
         observe(item,token)
         statusChanged(player.timeControlStatus)
-        if wantsPlay && player.timeControlStatus == .paused { player.play() }
+        if player.timeControlStatus == .paused { startAudio() }
     }
 
     private var bag = Set<AnyCancellable>()
@@ -206,7 +284,8 @@ final class Player: ObservableObject {
         scClientID = d.string(forKey: "scClientID") ?? ""
         if let data = d.data(forKey: "history"), let h = try? JSONDecoder().decode([Track].self, from: data) { history = h.filter { !$0.id.hasPrefix("jf:") } }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
+        observeAudio()
         player.actionAtItemEnd = .pause
         setupObservers()
         setupRemote()
@@ -264,8 +343,8 @@ final class Player: ObservableObject {
     func logout() {
         token += 1
         cancelStandby()
-        wantsPlay=false
-        player.pause()
+        pause()
+        artwork=nil
         player.removeAllItems()
         itemObs=nil; endObs=nil; started=false; back=[]
         queue=[]; index = -1; position=0; duration=0; mode = .normal
@@ -372,6 +451,7 @@ final class Player: ObservableObject {
         let tok = token
         cancelStandby()
         wantsPlay=true
+        beginHandoff()
         if MPMediaLibrary.authorizationStatus() == .authorized { MPMusicPlayerController.applicationMusicPlayer.pause() }
         player.pause()
         player.removeAllItems()
@@ -389,7 +469,7 @@ final class Player: ObservableObject {
                 let item = AVPlayerItem(url: url)
                 observe(item, tok)
                 player.insert(item, after:nil)
-                if wantsPlay {player.play()}
+                startAudio()
             } catch {
                 guard tok == token else { return }
                 toast("Не удалось воспроизвести: \(error.localizedDescription)")
@@ -400,10 +480,10 @@ final class Player: ObservableObject {
 
     private func fail(_ tok: Int) {
         errors += 1
-        guard errors < 4 else { return }
+        guard errors < 4 else { pause();return }
         Task {
             try? await Task.sleep(nanoseconds: 800_000_000)
-            if tok == token { next(auto: true) }
+            if tok == token && wantsPlay && !interrupted { next(auto: true) }
         }
     }
 
@@ -426,6 +506,8 @@ final class Player: ObservableObject {
                 guard let self = self, tok == self.token else { return }
                 // The currentItem observation owns the automatic handoff.
                 if self.standby != nil && self.player.actionAtItemEnd == .advance { return }
+                guard self.wantsPlay, !self.interrupted else { return }
+                self.beginHandoff()
                 self.finalize(ended: true)
                 self.next(auto: true)
             }
@@ -447,15 +529,21 @@ final class Player: ObservableObject {
                 let s = observed.currentTime().seconds
                 if s.isFinite {
                     let changed = floor(s) != floor(self.position)
+                    if self.idleUI && !changed { return }
                     self.position = s
+                    if self.standby?.status == .failed && self.standby !== observed.currentItem {
+                        self.cancelStandby()
+                        self.retryAfter=Date().addingTimeInterval(5)
+                    }
                     self.transitionTick()
-                    if changed { self.updateNowPlaying() }
+
                 }
             }
         }
     }
 
     private func statusChanged(_ s: AVPlayer.TimeControlStatus) {
+        if s == .playing { endHandoff() }
         isPlaying = s != .paused
         if let item=standby, item === player.currentItem { return }
         updateNowPlaying()
@@ -487,7 +575,7 @@ final class Player: ObservableObject {
         guard !queue.isEmpty else { return }
         if auto && repeatMode == .one {
             player.seek(to: .zero)
-            player.play()
+            startAudio()
             return
         }
         var i = 0
@@ -498,15 +586,18 @@ final class Player: ObservableObject {
             i = index + 1
             if i >= queue.count {
                 if mode == .wave {
+                    let stamp=token
                     Task {
                         await ensureWave(force: true)
+                        guard stamp==token, !auto || wantsPlay else {return}
                         if index + 1 < queue.count { back.append(index); play(index: index + 1) }
+                        else { endHandoff() }
                     }
                     return
                 } else if repeatMode == .all || !auto {
                     i = 0
                 } else {
-                    player.pause()
+                    pause()
                     return
                 }
             }
@@ -524,8 +615,8 @@ final class Player: ObservableObject {
         else { seek(to: 0) }
     }
 
-    func resume() { if current != nil { wantsPlay=true;player.play() } }
-    func pause() { wantsPlay=false;player.pause() }
+    func resume() { if current != nil { interrupted=false;wantsPlay=true;startAudio() } }
+    func pause() { wantsPlay=false;player.pause();endHandoff() }
     func togglePlay() {
         if current == nil { Task { await startWave() }; return }
         if player.timeControlStatus == .paused { resume() } else { pause() }
@@ -574,7 +665,7 @@ final class Player: ObservableObject {
     private func ensureWave(force: Bool) async {
         guard mode == .wave else { return }
         if waveBusy {
-            if force { while waveBusy { try? await Task.sleep(nanoseconds: 200_000_000) } }
+            if force { while waveBusy && !Task.isCancelled { try? await Task.sleep(nanoseconds: 200_000_000) } }
             return
         }
         if !force && queue.count - index > 2 { return }
@@ -582,7 +673,9 @@ final class Player: ObservableObject {
         defer { waveBusy = false }
         guard let last = queue.last else { return }
         do {
-            let r = try await api.waveTracks(waveStation, queue: last.id)
+            let station=waveStation
+            let r = try await api.waveTracks(station, queue: last.id)
+            guard mode == .wave, waveStation == station, queue.last?.id == last.id else {return}
             waveBatch = r.batch
             let have = Set(queue.map { $0.id })
             queue.append(contentsOf: r.tracks.filter { !have.contains($0.id) })
@@ -610,11 +703,19 @@ final class Player: ObservableObject {
     }
 
     private func loadCover(_ t: Track, _ tok: Int) {
+        artwork=nil
         coverImage = nil
         guard let s = t.cover, let url = URL(string: s) else { return }
         Task {
-            guard let (data, _) = try? await URLSession.shared.data(from: url), let img = UIImage(data: data) else { return }
-            guard tok == token else { return }
+            guard let (data, _) = try? await URLSession.shared.data(from:url), tok==token,
+                  let source=CGImageSourceCreateWithData(data as CFData,nil),
+                  let thumb=CGImageSourceCreateThumbnailAtIndex(source,0,[
+                    kCGImageSourceCreateThumbnailFromImageAlways:true,
+                    kCGImageSourceCreateThumbnailWithTransform:true,
+                    kCGImageSourceThumbnailMaxPixelSize:960
+                  ] as CFDictionary) else {return}
+            let img=UIImage(cgImage:thumb)
+            artwork=MPMediaItemArtwork(boundsSize:img.size) { _ in img }
             coverImage = img
             if let cols = ColorExtract.colors(from: img) { c1 = cols.0; c2 = cols.1 }
             updateNowPlaying()
@@ -632,11 +733,9 @@ final class Player: ObservableObject {
             MPMediaItemPropertyAlbumTitle: t.album,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(playbackSpeed) : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: player.timeControlStatus == .playing ? Double(playbackSpeed) : 0.0,
         ]
-        if let img = coverImage {
-            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
-        }
+        if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 

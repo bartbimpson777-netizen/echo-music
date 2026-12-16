@@ -142,7 +142,7 @@ final class YandexAPI {
             let cover = Json.dict(p["cover"])
             let uri = Json.str(cover["uri"]) ?? Json.str((cover["itemsUri"] as? [String])?.first) ?? Json.str(p["ogImage"])
             return PlaylistInfo(uid: owner, kind: Json.str(p["kind"]) ?? "", title: Json.str(p["title"]) ?? "",
-                                count: Int(Json.num(p["trackCount"])), cover: coverURL(uri, 200))
+                                count: Int(Json.num(p["trackCount"])), cover: coverURL(uri, 600))
         }
     }
 

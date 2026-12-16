@@ -220,29 +220,71 @@
     if(!document.body.classList.contains('quiet'))return;
     e.stopPropagation();e.preventDefault();document.body.classList.remove('quiet');
   },true);
-  function persistMix(){save('echo.mixes',mixes);renderMixes()}
+  function persistMix(list) {
+    try{localStorage.setItem('echo.mixes',JSON.stringify(list))}
+    catch{notice.textContent='Недостаточно места. Попробуйте обложку поменьше.';return false}
+    mixes.splice(0,mixes.length,...list);
+    renderMixes();
+    if(S.view==='grid')drawAlbums();
+    return true;
+  }
   window.editMix=(index,add=false)=>{
-    const mix=mixes[index]||{title:'',tracks:[]};
-    show('Плейлист','<form id="editMix"><input required maxlength="90" placeholder="Название" value="'+esc(mix.title)+'">'+
-      '<button class="primary">Сохранить</button></form>'+mix.tracks.map((t,i)=>'<button class="option" data-drop="'+i+'">'+esc(t.title)+' ×</button>').join(''),false);
-    $('#editMix').onsubmit=e=>{
-      e.preventDefault();mix.title=$('#editMix input').value.trim();
-      if(!mix.title)return;
-      if(index===-1)mixes.unshift(mix);
-      if(add&&cur())mix.tracks.push(cur());
-      persistMix();dialog.close();
+    const original=mixes[index]||{title:'',tracks:[]};
+    const mix={...original,tracks:original.tracks.slice()};
+    if(add&&cur())mix.tracks.push(cur());
+    show(index<0?'Новый плейлист':'Изменить плейлист',
+      '<form id="editMix"><div id="coverSample"></div><input type=file id="artFile" hidden accept="image/*">'+
+      '<button type=button class="option" id="chooseArt">Выбрать обложку</button><button type=button id="noArt" class="option">Автообложка</button>'+
+      '<input id="albumName" required maxlength="90" aria-label="Название" placeholder="Название" value="'+esc(mix.title)+'">'+
+      '<div id="editRows"></div><button id="saveAlbum" class="primary">Сохранить</button></form>'+
+      (index<0?'':'<button id="deleteAlbum" class="option">Удалить плейлист</button>'),false);
+    const form=$('#editMix');
+    const sample=()=>{$('#coverSample').innerHTML=mixArt(mix);$('#noArt').hidden=!mix.cover};
+    function list(){
+      sample();
+      $('#editRows').innerHTML=mix.tracks.map((t,i)=>'<button type=button class="option" data-drop="'+i+'">'+esc(t.title)+' <span>×</span></button>').join('');
+    }
+    list();
+    $('#albumName').oninput=e=>{mix.title=e.target.value.trim();sample()};
+    $('#editRows').onclick=e=>{
+      const b=e.target.closest('[data-drop]');if(!b)return;
+      mix.tracks.splice(+b.dataset.drop,1);list();
     };
-    sheet.querySelectorAll('[data-drop]').forEach(b=>b.onclick=()=>{
-      mix.tracks.splice(+b.dataset.drop,1);persistMix();editMix(index);
-    });
+    $('#chooseArt').onclick=()=>$('#artFile').click();
+    $('#noArt').onclick=()=>{delete mix.cover;sample()};
+    $('#artFile').onchange=async e=>{
+      const file=e.target.files[0];if(!file)return;
+      const saveButton=$('#saveAlbum');saveButton.disabled=true;
+      try{
+        const jpg=await crop(file,320);
+        if(form.isConnected){mix.cover='data:image/jpeg;base64,'+jpg;sample()}
+      }catch{notice.textContent='Не удалось открыть изображение. Выберите фото до 15 МБ.'}
+      finally{saveButton.disabled=false}
+    };
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if(!mix.title||$('#saveAlbum').disabled)return;
+      const list=mixes.slice();
+      if(index===-1)list.unshift(mix);else list[index]=mix;
+      if(!persistMix(list))return;
+      dialog.close();
+      if(S.view==='list'&&!add)showMix(index);
+    };
+    if(index>=0)$('#deleteAlbum').onclick=()=>{
+      if(!confirm('Удалить «'+mix.title+'» из Echo?'))return;
+      if(persistMix(mixes.filter((_,i)=>i!==index))){dialog.close();go('playlists')}
+    };
+    if(index===-1)$('#albumName').focus();
   };
   $('#createMix').onclick=()=>editMix(-1);
   $('#addMix').onclick=()=>{
     show('В плейлист',primary('make','Новый плейлист')+mixes.map((m,i)=>action('mix'+i,m.title)).join(''),false);
     $('#make').onclick=()=>editMix(-1,true);
     mixes.forEach((m,i)=>$('#mix'+i).onclick=()=>{
-      if(cur()&&!m.tracks.some(t=>t.id===cur().id))m.tracks.push(cur());
-      persistMix();dialog.close();
+      const song=cur();if(!song)return;
+      const list=mixes.slice();
+      if(!m.tracks.some(t=>t.id===song.id))list[i]={...m,tracks:[...m.tracks,song]};
+      if(persistMix(list))dialog.close();
     });
   };
   const intro=$('#welcome');

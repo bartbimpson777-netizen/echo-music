@@ -579,6 +579,7 @@ $('#v-list').addEventListener('scroll', () => { if (S.view === 'list' && L.rende
 
 function openList(o) {
   showView('list');
+  $('#albumHeading').hidden=true;$('#albumHeading').replaceChildren();
   $('#artistProfile').hidden=true;
   $('#artistProfile').replaceChildren();
   L.opts = o;
@@ -709,33 +710,76 @@ async function addLocal(kind) {
 
 // ---- сетки (плейлисты, найденные исполнители и т.д.)
 const cardHTML = (c) => `<button class="card${c.round ? ' round' : ''}" ${c.attrs}>${c.img ? `<img class="img" loading="lazy" decoding="async" src="${esc(c.img)}" alt="">` : `<div class="img">${ic(c.icon || 'music')}</div>`}<b>${esc(c.title)}</b><span>${esc(c.sub || '')}</span></button>`;
+function mixArt(m) {
+  const tracks=[...new Set((m.tracks||[]).slice(0,40).map(t=>t.cover||t.thumb).filter(Boolean))];
+  const n=new TextEncoder().encode(m.title).reduce((s,b)=>(s*31+b)%6,0);
+  const covers=m.cover?[m.cover]:tracks.length>=4?tracks.slice(0,4):[tracks[0]||'hub/mix'+n+'.jpg'];
+  return '<div class="mixArt'+(covers.length===4?' tiles':'')+'" style="background-image:url(hub/mix'+n+'.jpg)">'+
+    covers.map(u=>'<img loading="lazy" src="'+esc(u)+'" alt="">').join('')+'</div>';
+}
+document.addEventListener('error',e=>{if(e.target.matches?.('.mixArt img'))e.target.style.visibility='hidden'},true);
+function mixTile(m,i,remote=false){
+  const data=remote?'data-pl="'+esc(m.uid)+':'+esc(m.kind)+'" data-name="'+esc(m.title)+'"':'data-open="'+i+'"';
+  return '<button class="card" '+data+'>'+mixArt(m)+'<b>'+esc(m.title)+'</b><span>Треков · '+(m.tracks?.length??m.count)+'</span></button>';
+}
+let cloudLists=[],cloudStatus='';
+function drawAlbums(){
+  const term=$('#filterMix').value.toLowerCase().trim();
+  const tiles=(items,remote)=>items.map((m,i)=>m.title.toLowerCase().includes(term)?mixTile(m,i,remote):'').join('');
+  const mine=tiles(mixes,false),other=tiles(cloudLists,true);
+  $('#gSub').textContent='На устройстве · '+mixes.length;
+  $('#grid').innerHTML=mine+(other?'<h4>Яндекс Музыка</h4>'+other:'')+
+    (!other&&!mine&&!cloudStatus?'<div class="empty">'+(term?'Нет совпадений':'Создайте плейлист или перенесите музыку из другого сервиса.')+'</div>':'')+
+    (cloudStatus?'<div class="empty">'+esc(cloudStatus)+'</div>':'')+
+    (!S.user?'<button class="pill glass" data-login>Войти через Яндекс</button>':'');
+}
 async function openPlaylists() {
   showView('grid');
-  $('#gTitle').textContent = 'Плейлисты'; $('#gSub').textContent = '';
-  const g = $('#grid');
-  if (!S.user) { g.innerHTML = '<div class="empty">Войдите в аккаунт Яндекса, чтобы увидеть плейлисты.<br><button class="glass pill active" data-login>Войти через Яндекс</button></div>'; return; }
-  g.innerHTML = '<div class="empty">Загрузка…</div>';
-  const tok = S.navTok;
-  try {
-    const pls = await api.ym('playlists');
-    if (tok !== S.navTok) return;
-    $('#gSub').textContent = `${pls.length + 1} шт.`;
-    g.innerHTML = cardHTML({ icon: 'heart-fill', title: 'Мне нравится', sub: 'Любимые треки', attrs: 'data-fav="1"' })
-      + pls.map((p) => cardHTML({ img: p.cover, icon: 'music', title: p.title, sub: `${p.count} треков`, attrs: `data-pl="${esc(p.uid)}:${esc(p.kind)}" data-name="${esc(p.title)}"` })).join('');
-  } catch (e) { g.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; }
+  $('#v-grid').scrollTop=0;
+  $('#filterMix').value='';
+  cloudLists=[];cloudStatus=S.user?'Загрузка…':'';
+  drawAlbums();
+  if(!S.user)return;
+  const tok=S.navTok;
+  try{
+    const result=await api.ym('playlists');
+    if(tok!==S.navTok||S.view!=='grid')return;
+    cloudLists=result;cloudStatus='';
+  }catch(e){if(tok!==S.navTok)return;cloudStatus=errMsg(e)}
+  drawAlbums();
 }
-$('#grid').addEventListener('click', (e) => {
-  if (e.target.closest('[data-login]')) { doLogin().then((ok) => ok && go('playlists')); return; }
-  const c = e.target.closest('.card'); if (!c) return;
-  if (c.dataset.fav) { S.tab = 'library'; go('favorites'); return; }
-  if (c.dataset.pl) { const [uid, kind] = c.dataset.pl.split(':'); openPlaylist(uid, kind, c.dataset.name); }
+$('#filterMix').oninput=drawAlbums;
+$('#newMix').onclick=()=>window.editMix(-1);
+$('#moveMix').onclick=()=>{go('sources');$('#mixInput').focus()};
+function showMix(i){
+  const m=mixes[i];if(!m)return;
+  const actions=m.tracks.length?playActions():[];
+  actions.push({label:'Изменить',fn:()=>window.editMix(i)});
+  openList({title:m.title,tracks:m.tracks,sub:'Треков · '+m.tracks.length,actions,
+    empty:'Откройте трек и нажмите «В плейлист» в меню плеера.'});
+  albumHeading(m);
+}
+function albumHeading(m){
+  $('#albumHeading').hidden=false;
+  $('#albumHeading').innerHTML='<button class="pill glass" id="backAlbums">‹　Плейлисты</button>'+mixArt(m);
+  $('#backAlbums').onclick=()=>go('playlists');
+}
+$('#grid').addEventListener('click',e=>{
+  if(e.target.closest('[data-login]')){doLogin().then(ok=>ok&&go('playlists'));return}
+  const tile=e.target.closest('.card');if(!tile)return;
+  if(tile.dataset.open!=null)return showMix(+tile.dataset.open);
+  const [uid,kind]=tile.dataset.pl.split(':');
+  openPlaylist(uid,kind,tile.dataset.name,cloudLists.find(p=>p.uid+':'+p.kind===tile.dataset.pl));
 });
-async function openPlaylist(uid, kind, title) {
-  openList({ title, loading: true });
+async function openPlaylist(uid,kind,title,art) {
+  const token=++S.navTok;
+  openList({title,loading:true});
   try {
-    const refs = await api.ym('playlistRefs', uid, kind);
-    openList({ title, sub: `${refs.length} треков`, provider: chunkProvider(refs), actions: playActions(), empty: 'В плейлисте нет треков' });
-  } catch (e) { openList({ title, tracks: [], empty: esc(errMsg(e)) }); }
+    const refs=await api.ym('playlistRefs',uid,kind);
+    if(S.navTok!==token||S.view!=='list')return;
+    openList({title,sub:'Треков · '+refs.length,provider:chunkProvider(refs),actions:playActions(),empty:'В плейлисте нет треков'});
+    albumHeading(art||{title});
+  }catch(e){if(token===S.navTok)openList({title,tracks:[],empty:esc(errMsg(e))})}
 }
 
 // ---- Орбита
@@ -1242,7 +1286,8 @@ onMain('timeupdate', () => {
 const mixes = load('echo.mixes', []);
 let importJob;
 function renderMixes() {
-  $('#mixes').innerHTML = mixes.map((mix,i) => `<div class="mix glass"><button data-open="${i}">${thumbHtml(mix.tracks[0]||{})}<span>${esc(mix.title)} · ${mix.tracks.length}</span></button><button data-rename="${i}" title="Изменить">•••</button><button data-delete="${i}" title="Удалить подборку">${ic('x')}</button></div>`).join('');
+  $('#mixes').innerHTML=mixes.slice(0,6).map((mix,i)=>mixTile(mix,i)).join('');
+  $('#allMixes').textContent='Все плейлисты · '+mixes.length;
 }
 function openSources() {
   showView('sources');
@@ -1296,16 +1341,11 @@ $('#importer').onsubmit = async e => {
   } catch (error) { progress.textContent = job.signal.aborted ? 'Отменено' : errMsg(error); }
   finally { importJob = null; $('#transfer').disabled = false; $('#cancel').hidden = true; }
 };
-$('#mixes').onclick = e => {
-  const button = e.target.closest('button');
-  if (!button) return;
-  const {open, delete: remove} = button.dataset;
-  if(e.target.closest('[data-rename]'))return window.editMix(+e.target.closest('[data-rename]').dataset.rename);
-  if (open != null) openList({...mixes[open], actions: playActions()});
-  else if (remove != null && confirm('Удалить подборку из Echo?')) {
-    mixes.splice(+remove, 1); save('echo.mixes', mixes); renderMixes();
-  }
+$('#mixes').onclick=e=>{
+  const target=e.target.closest('[data-open]');
+  if(target)showMix(+target.dataset.open);
 };
+$('#allMixes').onclick=()=>go('playlists');
 
 // ---------------------------------------------------------------- старт
 (async function init() {

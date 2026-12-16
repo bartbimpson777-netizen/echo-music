@@ -105,7 +105,7 @@
 
   <!-- Универсальный список -->
   <section id="v-list" class="view" hidden>
-    <div id="artistProfile" hidden></div><div class="list-head">
+    <div id="artistProfile" hidden></div><div id="albumHeading" hidden></div><div class="list-head">
       <div><h3 id="lTitle"></h3><div id="lSub" class="sub"></div></div>
       <div id="lActions" class="actions"></div>
     </div>
@@ -115,7 +115,9 @@
 
   <!-- Сетка плейлистов / карточек -->
   <section id="v-grid" class="view" hidden>
-    <div id="artistProfile" hidden></div><div class="list-head"><div><h3 id="gTitle"></h3><div id="gSub" class="sub"></div></div></div>
+    <div class="list-head"><div><h3 id="gTitle">Плейлисты</h3><div id="gSub" class="sub"></div></div>
+    <div class="actions"><input type="search" id="filterMix" placeholder="Найти плейлист" aria-label="Найти плейлист">
+    <button class="pill glass" id="moveMix">Перенести</button><button class="pill glass active" id="newMix">＋ Создать</button></div></div>
     <div id="grid" class="grid"></div>
   </section>
 
@@ -159,7 +161,7 @@
     <h3>Моя музыка </h3>
     <div class="sources">
       <div>
-        <div class="panel glass"><h4>Плейлисты</h4><button id="createMix" class="pill">＋ Создать</button><div id="mixes"></div></div>
+        <div class="panel glass"><h4>Плейлисты</h4><button id="createMix" class="pill">＋ Создать</button><div id="mixes"></div><button class="pill" id="allMixes">Все плейлисты</button></div>
         <div class="glass panel"><h4>Яндекс Музыка</h4><button class="pill glass" id="ymLogin"></button></div>
         <button id="providers" class="pill glass">Подключить другие сервисы</button>
         <button class="pill glass" id="myFiles">Локальные файлы</button>

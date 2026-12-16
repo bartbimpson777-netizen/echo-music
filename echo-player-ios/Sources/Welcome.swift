@@ -117,7 +117,8 @@ struct Welcome: View {
                             LoginWebView { token in Task { await p.completeLogin(token:token) } }
                         }
                     } else if source.id=="file" { ImportView() }
-                    else { Hub(source.id=="profile" ? "profile" : "services:"+source.id) }
+                    else if source.id=="profile" { SocialRoot() }
+                    else { Hub("services:"+source.id) }
                 }.navigationTitle(source.name).navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement:.confirmationAction){Button("Готово"){link=nil}} }
             }

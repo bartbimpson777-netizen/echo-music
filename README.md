@@ -15,13 +15,13 @@
 ![Главная Echo с рекомендациями и Орбитой](website/home.jpg)
 
 <a id="install"></a>
-## Скачать Echo 0.7.1
+## Скачать Echo
 
 | Платформа | Файл | Установка |
 | --- | --- | --- |
-| iOS и iPadOS 16+ | [EchoPlayer.ipa](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-ios-latest/EchoPlayer.ipa) | Сборка 10 без подписи. Подпишите через AltStore или Sideloadly своим Apple ID. |
-| Windows | [Установщик EXE](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player.Setup.0.7.1.exe) | Запустите установщик и следуйте подсказкам. |
-| Linux | [AppImage](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player-0.7.1.AppImage) | Разрешите запуск файла как программы в свойствах. |
+| iOS и iPadOS 16+ | [EchoPlayer.ipa](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-ios-latest/EchoPlayer.ipa) | Последняя готовая сборка без подписи. Подпишите через AltStore или Sideloadly своим Apple ID. |
+| Windows 0.7.1 | [Установщик EXE](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player.Setup.0.7.1.exe) | Запустите установщик и следуйте подсказкам. |
+| Linux 0.7.1 | [AppImage](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player-0.7.1.AppImage) | Разрешите запуск файла как программы в свойствах. |
 
 [Все сборки на GitHub](https://github.com/bartbimpson777-netizen/echo-music/releases) · [Сообщить об ошибке](https://github.com/bartbimpson777-netizen/echo-music/issues)
 

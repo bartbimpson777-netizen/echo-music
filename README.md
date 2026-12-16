@@ -15,13 +15,13 @@
 ![Главная Echo с рекомендациями и Орбитой](website/home.jpg)
 
 <a id="install"></a>
-## Скачать Echo 0.7.0
+## Скачать Echo 0.7.1
 
 | Платформа | Файл | Установка |
 | --- | --- | --- |
-| iOS и iPadOS 16+ | [EchoPlayer.ipa](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-ios-latest/EchoPlayer.ipa) | Сборка 9 без подписи. Подпишите через AltStore или Sideloadly своим Apple ID. |
-| Windows | [Установщик EXE](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player.Setup.0.7.0.exe) | Запустите установщик и следуйте подсказкам. |
-| Linux | [AppImage](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player-0.7.0.AppImage) | Разрешите запуск файла как программы в свойствах. |
+| iOS и iPadOS 16+ | [EchoPlayer.ipa](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-ios-latest/EchoPlayer.ipa) | Сборка 10 без подписи. Подпишите через AltStore или Sideloadly своим Apple ID. |
+| Windows | [Установщик EXE](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player.Setup.0.7.1.exe) | Запустите установщик и следуйте подсказкам. |
+| Linux | [AppImage](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player-0.7.1.AppImage) | Разрешите запуск файла как программы в свойствах. |
 
 [Все сборки на GitHub](https://github.com/bartbimpson777-netizen/echo-music/releases) · [Сообщить об ошибке](https://github.com/bartbimpson777-netizen/echo-music/issues)
 
@@ -34,13 +34,17 @@
 
 ![Режим «Постер» в Echo Player](website/poster.jpg)
 
+**Подстройте текст песни.** Если слова запаздывают, нажмите «Раньше». Если опережают музыку, нажмите «Позже». Шаг составляет 0,25 секунды. Echo запоминает поправку для каждой песни на устройстве. Нажмите на число между кнопками, чтобы сбросить поправку.
+
+Echo ищет текст в LRCLIB, затем в lyrics.ovh. Если есть только время начала строк, плеер оценивает время каждого слова. Текст без временных меток можно читать вручную. Кнопка Genius открывает поиск по исполнителю и названию в браузере.
+
 **Слушайте по порядку.** Echo заранее готовит следующую запись. Песни сменяют друг друга без автоматического наложения. На нестабильном соединении возможна пауза для загрузки. Режим DJ временно отключён.
 
 **Поделитесь треком.** Найдите друга по @логину. После взаимного добавления откроется переписка, можно отправлять музыку и реакции. Показ текущего трека включается отдельно. Сообщение сразу появляется в чате, при сбое нажмите «Повторить».
 
 ## Для артистов
 
-Нажмите на имя исполнителя в плеере, чтобы открыть его страницу. Для музыкантов из каталога Echo создаёт представление из доступных метаданных. У такой страницы нет прав на публикацию от имени музыканта.
+Нажмите на имя исполнителя в плеере. У совместной песни откроется список участников. Выберите одного, чтобы увидеть его релизы. Совместная песня появится у каждого из исполнителей. Для музыкантов из каталога Echo создаёт представление из доступных метаданных. У такой страницы нет прав на публикацию от имени музыканта.
 
 ![Последние релизы и популярные треки исполнителя](website/artist.jpg)
 

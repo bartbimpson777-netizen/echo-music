@@ -17,7 +17,7 @@ enum EchoSong {
         return list.compactMap { row -> Track? in
             guard let id=Json.str(row["id"]),audioURL(id) != nil,let artist=Json.str(row["artist"]),let title=Json.str(row["title"]) else { return nil }
             let cover=Json.str(row["cover"]).map { base+"/media/"+$0 }
-            return Track(id:id,title:title,artist:artist,album:"Echo",cover:cover,duration:0,available:true)
+            return Track(id:id,title:title,artist:artist,album:"Echo",cover:cover,duration:0,available:true,clip:Json.str(row["clip"]))
         }
     }
     static func audioURL(_ id: String) -> URL? {
@@ -165,7 +165,7 @@ struct Hub: View {
             guard let id=Json.str(obj["id"]),let artist=Json.str(obj["artist"]),let title=Json.str(obj["title"]) else { return }
             if EchoSong.audioURL(id) != nil {
                 let cover = Json.str(obj["cover"]).map { EchoSong.base+"/media/"+$0 }
-                p.setQueue([Track(id:id,title:title,artist:artist,album:"Echo",cover:cover,duration:0,available:true)],start:0)
+                p.setQueue([Track(id:id,title:title,artist:artist,album:"Echo",cover:cover,duration:0,available:true,clip:Json.str(obj["clip"]))],start:0)
             } else if Int(id) != nil {
                 if p.user == nil { p.showLogin = true; return }
                 Task {

@@ -38,7 +38,7 @@ struct WaveStage: View {
     private var live: Bool { p.mode == .wave && p.current != nil && p.playingStation == selectedID }
     private let labels = ["activity":"Занятие","mood":"Настроение","genre":"Жанр","epoch":"Эпоха","local":"Местное","personal":"Для вас","author":"Исполнители"]
     var body: some View {
-        VStack(spacing:20) {
+        VStack(alignment:.leading,spacing:12) {
             Menu {
                 Button("Для меня") { selection = YandexAPI.waveID }
                 if p.user == nil { Button("Войти через Яндекс") { p.showLogin = true } }
@@ -57,14 +57,14 @@ struct WaveStage: View {
                     Image(systemName:"chevron.down").font(.caption)
                 }.font(.subheadline).padding(.vertical,6)
             }.accessibilityLabel("Настройки Орбиты")
-            Text("Орбита").font(.system(size:58,weight:.heavy,design:look.rounded ? .rounded : .default)).tracking(-1.7)
-            HStack(spacing:32) {
+            Text("Орбита").font(.system(size:42,weight:.semibold,design:look.rounded ? .rounded : .default)).tracking(-1.7)
+            HStack(spacing:12) {
             Button { p.prev() } label: { Image(systemName:"backward.end.fill").frame(width:46,height:46).surface(23) }.disabled(!live)
             Button {
                 if live { p.togglePlay() } else { Task { await p.startWave(selectedID) } }
             } label: {
                 Image(systemName:live && p.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.title).foregroundColor(.black).frame(width:82,height:82).background(Color(hex:look.accent),in:Circle())
+                    .font(.title).foregroundColor(.black).frame(width:60,height:60).background(Color.white,in:Circle())
             }.accessibilityLabel(live && p.isPlaying ? "Пауза" : "Запустить Орбиту")
             Button { p.next() } label: { Image(systemName:"forward.end.fill").frame(width:46,height:46).surface(23) }.disabled(!live)
             }
@@ -73,11 +73,13 @@ struct WaveStage: View {
                     Text(t.title+" · "+t.artist).lineLimit(1).font(.headline).padding(.horizontal,18).frame(height:46).background(Color(white:0.10),in:Capsule())
                 }
             }
-        }.padding(.vertical,32).frame(maxWidth:.infinity)
-        .background(ZStack {
-            RadialGradient(colors:[Color(hex:look.second).opacity(0.52),Color(hex:look.first).opacity(0.25),.clear],center:.center,startRadius:5,endRadius:190)
-            OrbitLines().opacity(0.52)
-        })
+        }.padding(20).frame(maxWidth:.infinity,alignment:.leading)
+        .background {
+            GeometryReader { geo in
+                Image("Orbit").resizable().scaledToFill().frame(width:geo.size.width,height:geo.size.height).clipped()
+                    .overlay(LinearGradient(colors:[.black.opacity(0.68),.clear],startPoint:.leading,endPoint:.trailing))
+            }
+        }.clipShape(RoundedRectangle(cornerRadius:20,style:.continuous))
     }
 }
 struct LyricLine {

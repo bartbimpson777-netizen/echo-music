@@ -534,3 +534,52 @@ body[data-layout=poster] #v-player:not(.reading) .cover{display:none}
 .autoFade,.balance{justify-content:center;max-width:560px;margin:12px auto 20px;white-space:nowrap}
 .balance{margin:24px auto 0}
 #v-player .extras{flex-wrap:wrap}
+
+/* Echo 0.7 */
+body:not(.nowPlaying) #bg{background:#0b0b0d}
+#top{height:76px;padding-left:6vw}
+.brand{font-size:24px;font-weight:600;letter-spacing:-.04em;gap:8px}
+.tabs{gap:8px}
+.tab{font-size:16px;padding:10px 16px}
+#top .active{background:#ffffff10}
+#v-wave{padding-top:16px}
+.pickTitle,#v-search h3,.section-title{font-weight:600;letter-spacing:-.03em}
+.songShelf{gap:16px}
+.songShelf button img,.card img{outline:1px solid #ffffff16;outline-offset:-1px;border-radius:12px}
+#waveHero{background:#161616 url(orbit.jpg) center 44%/cover;text-align:left;padding:32px 4vw;border-radius:20px;margin:24px 0}
+#waveHero .orbitArt{display:none}
+#waveHero h3{margin:8px 0 20px;font-size:clamp(44px,5vw,76px);letter-spacing:-.04em;font-weight:550}
+#waveHero .orbitStrip{justify-content:flex-start;gap:16px}
+#stations{font-size:16px;max-width:50%;color:#e0dada}
+#waveGo{width:64px;height:64px;background:white}
+#shelf{gap:12px}
+#shelf button:nth-child(n){background:#19191b;height:72px;display:flex;align-items:center;gap:12px;padding:16px;border-radius:12px;font-size:16px;font-weight:500}
+#shelf span{position:static}
+#shelf .ic{color:#ccc;width:22px;height:22px}
+#shelf button:nth-child(n):hover{background:#242426}
+#mini{border-radius:16px;background:#202022;margin:8px 0 16px}
+#tTitle{cursor:pointer;padding:4px 0;font-weight:400}
+#tTitle:hover{color:white;text-decoration:underline}
+#artistProfile{margin-bottom:28px}
+.portrait{display:flex;gap:20px;align-items:center;padding:32px;border-radius:20px;background:#171719 center 33%/cover;margin-bottom:24px}
+.portrait img,.portrait>.ic{width:120px;height:120px;object-fit:cover;border-radius:50%}
+.portrait small{font-size:16px;color:#dbd8d8}
+.portrait h1{font-weight:600;font-size:clamp(32px,4vw,64px);letter-spacing:-.035em}
+#artistProfile h3{margin-bottom:16px}
+body.nowPlaying #bg>video#trackVideo:not([hidden]){display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+body[data-layout=poster].nowPlaying #bg:after{background:linear-gradient(#050506a3,transparent 26%,#0707099c 60%,#070709f5),rgb(0 0 0 / var(--dim))}
+#v-player .badge{font-size:14px;text-transform:none;letter-spacing:0;font-weight:500}
+#v-player:not(.reading) h1{font-weight:600;letter-spacing:-.03em}
+#v-player .ctrl{background:rgb(255 255 255 / calc(.05 + var(--panel)*.15));border-radius:24px;padding:12px}
+#v-player .extras button{font-size:15px}
+#v-player #seek .fill{background:var(--sun)}
+#v-player .times{font-variant-numeric:tabular-nums;font-size:14px}
+#v-player #seek .knob{width:12px;height:12px}
+#v-player .cover{border-radius:16px}
+.view:not([hidden]){animation:revealView .22s cubic-bezier(.2,.7,.2,1)}
+@keyframes revealView{from{opacity:.3;transform:translateY(4px)}}
+body.still .view{animation:none}
+@media(max-width:900px){
+  #shelf{grid-template-columns:repeat(2,1fr)}
+  #top{padding-left:3vw}.tab{padding:8px;font-size:14px}.brand{margin-right:8px}
+}

@@ -1,8 +1,8 @@
 {
   "name": "echo-player",
-  "version": "0.6.0",
-  "repository": "github:bartbimpson777-netizen/Jajehejdjs",
-  "description": "Лёгкий плеер для Яндекс Музыки и локальных файлов",
+  "version": "0.7.0",
+  "repository": "github:bartbimpson777-netizen/echo-music",
+  "description": "Музыкальный плеер Echo",
   "main": "src/main.js",
   "private": true,
   "scripts": {
@@ -40,5 +40,5 @@
     }
   },
   "author": "Echo Player",
-  "homepage": "https://github.com/bartbimpson777-netizen/jajehejdjs"
+  "homepage": "https://github.com/bartbimpson777-netizen/echo-music"
 }

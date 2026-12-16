@@ -26,7 +26,7 @@
     return canvas.toDataURL('image/jpeg',.75).split(',')[1];
   }
   const palettes = [['#9849ba','#e53e56','#ff997b'],['#2654e7','#009581','#79ffe3'],['#7253ff','#210854','#deb5ff'],['#fd5f27','#841e6d','#ffdb60'],['#111111','#000000','#ffffff']];
-  const theme = {layout:'card',first:palettes[0][0],second:palettes[0][1],accent:palettes[0][2],dim:38,blur:0,speed:8,radius:16,
+  const theme = {layout:'poster',video:true,first:palettes[0][0],second:palettes[0][1],accent:palettes[0][2],dim:38,blur:0,speed:8,radius:16,
     centered:true,source:true,remaining:true,filled:true,panel:32,titleSize:39,glow:10,glowColor:'#ffd9ca',lyricSize:30,entrance:'rise',
     scale:100,art:true,motion:true,rounded:false, ...load('echo.look',{})};
   let wallURL = '', stillURL = '';
@@ -39,6 +39,7 @@
       root.setProperty('--'+key,value);
     }
     document.body.dataset.layout = theme.layout;
+    document.body.dataset.video=theme.video?'on':'off';
     document.body.dataset.entrance = theme.entrance;
     for (const option of ['centered','source','remaining','filled']) document.body.classList.toggle(option,theme[option]);
     const still = reduced.matches || !theme.motion;
@@ -94,7 +95,7 @@
         <h5>Фон плеера</h5><input id="gif" type="file" accept="image/gif,image/png,image/jpeg,image/webp">
         <button class="pill glass" id="resetWall">Убрать фон</button>
         ${setting('dim','Затемнение','range','min="15" max="90"')}${setting('blur','Размытие','range','max="32"')}
-        ${setting('motion','Анимация')}${setting('speed','Период перелива','range','min="3" max="20"')}
+        ${setting('video','Клипы в режиме «Постер»')}${setting('motion','Анимация')}${setting('speed','Период перелива','range','min="3" max="20"')}
         ${setting('art','Показывать обложку')}${setting('radius','Скругление','range','max="260"')}
         ${setting('scale','Размер','range','min="55" max="100"')}${setting('rounded','Округлый шрифт')}
       </div>`);
@@ -189,6 +190,7 @@
     }catch(error){toast(errMsg(error))}
   };
   window.addEventListener('echo-friends',()=>hub('friends'));
+  window.openEchoArtist=name=>hub('person:'+name);
   $('#people').onclick=()=>hub('catalog');
   $('#avatar').onclick=()=>hub('profile');
   $('#providers').onclick=()=>hub('services');

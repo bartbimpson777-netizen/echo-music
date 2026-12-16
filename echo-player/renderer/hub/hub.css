@@ -46,3 +46,37 @@
 @keyframes ringSpin{to{transform:rotate(360deg)}}
 @keyframes rainEcho{0%{opacity:0;transform:translate(0,0)}30%{opacity:.83}100%{opacity:0;transform:translate(-50px,640px) rotate(310deg)}}
 @media(prefers-reduced-motion:reduce){#echoHub *,#echoHub :after,#echoHub :before{animation:none!important}}
+#echoHub{--acid:#ff9576;box-sizing:border-box;width:100%;max-width:760px;letter-spacing:normal}
+#echoHub button,#echoHub input,#echoHub select,#echoHub textarea{border-radius:12px;padding:12px 16px;transition:background-color .16s,transform .16s}
+#echoHub .entry{background:#151517;gap:12px;min-height:60px}
+#echoHub .entry:hover{background:#222225}
+#echoHub .entry .playMark{flex:0 0 32px;text-align:center}
+#echoHub .art{width:48px;aspect-ratio:1;object-fit:cover;border-radius:8px}
+#echoHub .person{background:#18181a;border-radius:20px}
+#echoHub .banner{background-color:#302926;background-image:linear-gradient(120deg,#15151577,var(--tint));background-size:cover;background-position:center}
+#echoHub .badgeEcho{color:var(--acid);background:#2d2421;font-size:14px;font-weight:500}
+#echoHub .line input[type=text]{min-width:0;flex:1}
+#echoHub .records{display:flex;overflow:auto;gap:16px;scroll-snap-type:x proximity}
+#echoHub .records article{flex:0 0 164px;scroll-snap-align:start}
+#echoHub .records button{display:grid;padding:0;background:none;width:100%}
+#echoHub .records .art,#echoHub .records .playMark{width:164px;border-radius:12px;height:164px;display:grid;place-items:center;background:#222}
+#echoHub .records small{margin:4px 0}
+#echoHub .coverPick{display:flex;align-items:center;justify-content:center;gap:16px;min-height:96px}
+#releaseImage{width:120px;height:120px;object-fit:cover;border-radius:8px}
+#echoHub [data-form=studio] label input{display:block;width:100%;margin-top:8px}
+#echoHub.conversation{height:var(--viewport,100dvh);padding:12px 16px max(8px,env(safe-area-inset-bottom));display:flex;flex-direction:column;overflow:hidden}
+#v-friends:has(.conversation){padding:0;overflow:hidden}
+#v-friends #echoHub.conversation{height:100%}
+#echoHub.conversation section{grid-template-rows:auto auto minmax(0,1fr) auto;min-height:0;flex:1;gap:8px;animation:none}
+#echoHub.conversation header,#echoHub.conversation form{margin:0}
+#echoHub.conversation h1{font-size:24px}
+#echoHub .chatlog{max-height:none;min-height:0;overscroll-behavior:contain;padding:8px 0}
+#echoHub .chatlog>:first-child{margin-top:auto}
+#echoHub .bubble{padding:8px 12px;background:#202023;flex:none}
+#echoHub .mine{background:#522f25}
+#echoHub .bubble small{text-align:right;font-size:12px;color:#ded1cc}
+#echoHub .bubble .bare,#echoHub #sendTrack button{font-size:14px;min-height:32px;padding:4px 12px}
+#echoHub #sendTrack button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;color:#ddd}
+#echoHub #sendTrack:empty{display:none}
+#echoHub.conversation output{position:static;padding:4px;margin:0}
+#echoHub button:focus-visible{outline:2px solid var(--acid);outline-offset:-2px}

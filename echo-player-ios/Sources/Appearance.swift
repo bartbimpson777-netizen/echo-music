@@ -33,7 +33,8 @@ func localFile(_ result: Result<URL,Error>, maxBytes: Int = 15000000) throws -> 
 }
 
 @MainActor final class Look: ObservableObject {
-    @AppStorage("player.layout") var layout = "card"
+    @AppStorage("player.layout") var layout = "poster"
+    @AppStorage("echo.video") var video=true
     @AppStorage("sourceLabel") var source = true
     @AppStorage("centered") var centered = true
     @AppStorage("remaining") var remaining = true
@@ -122,6 +123,7 @@ struct AppearanceView: View {
     var body: some View {
         Form {
             LayoutPicker()
+            Toggle("Клипы в режиме «Постер»",isOn:$look.video)
             Section {
                 Aurora().frame(height:155).clipShape(RoundedRectangle(cornerRadius:16))
                     .overlay(Image(systemName:"play.fill").font(.largeTitle).foregroundColor(Color(hex:look.accent)))

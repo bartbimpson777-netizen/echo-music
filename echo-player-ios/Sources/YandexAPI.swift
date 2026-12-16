@@ -88,7 +88,8 @@ final class YandexAPI {
                      album: Json.str(album["title"]) ?? "",
                      cover: coverURL(Json.str(t["coverUri"]) ?? Json.str(t["ogImage"]), 400),
                      duration: Json.num(t["durationMs"]) / 1000,
-                     available: (t["available"] as? Bool) ?? true, genre:Json.str(album["genre"]), year:album["year"] as? Int)
+                     available: (t["available"] as? Bool) ?? true, genre:Json.str(album["genre"]), year:album["year"] as? Int,
+                     clip:Json.str(t["backgroundVideoUri"]),artistID:Json.str(Json.arr(t["artists"]).first?["id"]))
     }
 
     private func ref(_ t: [String: Any]) -> String? {

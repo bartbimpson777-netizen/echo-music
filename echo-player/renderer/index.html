@@ -35,11 +35,11 @@
   <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
 </svg>
 
-<div id="bg"><img id="wall" hidden alt=""></div>
+<div id="bg"><video id="trackVideo" muted loop playsinline disablepictureinpicture preload="none" hidden></video><img id="wall" hidden alt=""></div>
 
 <header id="top">
   <nav class="tabs">
-    <strong class="brand"><img src="brand.png" width="38" height="38" alt="">ECHO</strong>
+    <strong class="brand"><img src="brand.png" width="38" height="38" alt="">Echo</strong>
     <button class="tab active" data-tab="media">Главная</button>
     <button id="friendsTab" class="tab">Друзья</button>
     <button id="connect" class="tab" data-tab="library">Библиотека</button>
@@ -64,7 +64,7 @@
         <div class="title-row">
           <div class="titles">
             <h1 id="tArtist">Echo Player</h1>
-            <h2 id="tTitle">Выберите музыку</h2>
+            <h2 role="button" tabindex="0" id="tTitle">Выберите музыку</h2>
           </div>
           <button id="btnLike" class="plain like" title="Нравится (L)"><svg class="ic"><use href="#i-heart"/></svg></button>
         </div>
@@ -88,14 +88,14 @@
     <div class="extras">
       <button class="pill" id="openQueue">Очередь</button>
       <button id="lyricsToggle" class="pill glass" title="Поиск по названию, альбому и исполнителю в LRCLIB">Текст</button>
-      <button class="pill" id="focusMode" aria-label="Скрыть управление" title="Скрыть управление">⛶</button><button id="openDJ" class="pill">DJ</button><button class="pill" id="speedMode">1×</button><button class="pill" id="more" title="Настройки">Настройки</button>
+      <button class="pill" id="focusMode" aria-label="Скрыть управление" title="Скрыть управление">⛶</button><button class="pill" id="speedMode">1×</button><button class="pill" id="more" title="Настройки">Настройки</button>
     </div>
     <div id="lyrics" hidden></div>
   </section>
 
   <!-- Универсальный список -->
   <section id="v-list" class="view" hidden>
-    <div class="list-head">
+    <div id="artistProfile" hidden></div><div class="list-head">
       <div><h3 id="lTitle"></h3><div id="lSub" class="sub"></div></div>
       <div id="lActions" class="actions"></div>
     </div>
@@ -105,7 +105,7 @@
 
   <!-- Сетка плейлистов / карточек -->
   <section id="v-grid" class="view" hidden>
-    <div class="list-head"><div><h3 id="gTitle"></h3><div id="gSub" class="sub"></div></div></div>
+    <div id="artistProfile" hidden></div><div class="list-head"><div><h3 id="gTitle"></h3><div id="gSub" class="sub"></div></div></div>
     <div id="grid" class="grid"></div>
   </section>
 
@@ -125,10 +125,10 @@
       </div>
     </div>
     <div id="shelf">
-      <button data-section="favorites"><span>Избранное</span><i></i></button>
-      <button data-section="playlists"><span>Плейлисты</span><i></i></button>
-      <button data-section="local"><span>Мои файлы</span><i></i></button>
-      <button id="people"><span>Релизы Echo</span><i></i></button>
+      <button data-section="favorites"><svg class="ic"><use href="#i-heart"/></svg><span>Избранное</span></button>
+      <button data-section="playlists"><svg class="ic"><use href="#i-queue"/></svg><span>Плейлисты</span></button>
+      <button data-section="local"><svg class="ic"><use href="#i-music"/></svg><span>Мои файлы</span></button>
+      <button id="people"><svg class="ic"><use href="#i-wave"/></svg><span>Релизы Echo</span></button>
     </div>
 
   </section>
@@ -146,7 +146,7 @@
   <section id="v-settings" class="view" hidden></section>
   <section class="view" id="v-sources" hidden>
     <nav id="nav" class="nav"></nav>
-    <h3>Моя музыка <button id="libraryDJ" class="pill glass">DJ-режим</button></h3>
+    <h3>Моя музыка </h3>
     <div class="sources">
       <div>
         <div class="panel glass"><h4>Плейлисты</h4><button id="createMix" class="pill">＋ Создать</button><div id="mixes"></div></div>
@@ -188,7 +188,7 @@
       </select>
 </div>
 <dialog id="welcome"></dialog>
-<dialog id="mixer"></dialog>
+
 <dialog id="drawer" class="panel">
   <div class="drawerTitle"><button id="return" title="Назад">←</button><h4 id="sheetTitle"></h4><button id="closeSheet" title="Закрыть">×</button></div>
   <div id="sheet"></div>
@@ -202,6 +202,7 @@
 <script src="app.js"></script>
 <script src="hub/hub.js"></script>
 <script src="studio.js"></script>
-<script src="dj.js"></script>
+<script src="video.js"></script>
+
 </body>
 </html>

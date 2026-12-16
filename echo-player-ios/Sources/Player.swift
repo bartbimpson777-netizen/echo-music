@@ -110,102 +110,71 @@ final class Player: ObservableObject {
             if isPlaying { player.rate = playbackSpeed }
         }
     }
-    @Published var crossfade = UserDefaults.standard.object(forKey:"echo.fade") as? Double ?? 5 {
-        didSet { UserDefaults.standard.set(crossfade,forKey:"echo.fade");cancelStandby() }
-    }
-    private var player = AVPlayer()
-    private var standby: AVPlayer?
+    private let player = AVQueuePlayer()
+    private var standby: AVPlayerItem?
     private var pendingTrack: Track?
     private var pendingIndex = -1
     private var pendingVia = false
     private var pendingJob:Task<Void,Never>?
-    private var overlapping = false
     private var wantsPlay = false
     private func cancelStandby() {
         pendingJob?.cancel()
         pendingJob=nil
-        standby?.pause()
+        player.actionAtItemEnd = .pause
+        if let item=standby, item !== player.currentItem, player.items().contains(item) {
+            player.remove(item)
+        }
         standby=nil
         pendingTrack=nil
-        overlapping=false
         pendingIndex = -1
-        player.volume=1
     }
 
     private var upcoming: Int? {
-        guard repeatMode != .one,queue.indices.contains(index) else { return nil }
+        guard queue.indices.contains(index) else { return nil }
+        if repeatMode == .one { return index }
         if shuffle && mode != .wave && queue.count>1 {
             if queue.indices.contains(pendingIndex),pendingIndex != index { return pendingIndex }
             let n=Int.random(in:0..<(queue.count-1))
             return n >= index ? n+1 : n
         }
         if index+1<queue.count { return index+1 }
-        return mode != .wave && repeatMode == .all && queue.count>1 ? 0 : nil
+        return mode != .wave && repeatMode == .all ? 0 : nil
     }
-    // Warm up the second decoder close to the transition, before signed URLs expire.
+    // One output clock. AVFoundation buffers the next item without running a second player.
     private func transitionTick() {
-        guard wantsPlay, started, duration>0, player.timeControlStatus == .playing else { return }
-        guard let i=upcoming else { if pendingTrack != nil {cancelStandby()};return }
-        if pendingTrack != nil && (pendingIndex != i || pendingTrack != queue[i]) { cancelStandby() }
-        let left=(duration-position)/Double(playbackSpeed)
-        guard left < crossfade+15 else { return }
-        if pendingTrack == nil {
-            let t=queue[i],stamp=token
-            pendingIndex=i
-            pendingTrack=t
-            pendingJob=Task {
-                guard let (url,via)=try? await resolve(t),!Task.isCancelled,stamp==token else { return }
-                let deck=AVPlayer(url:url)
-                deck.volume=0
-                deck.defaultRate=playbackSpeed
-                pendingVia=via
-                standby=deck
-            }
+        guard wantsPlay, started, duration>0, player.timeControlStatus == .playing,
+              pendingTrack == nil, (duration-position)/Double(playbackSpeed) <= 30,
+              let i=upcoming, let active=player.currentItem else { return }
+        let track=queue[i], stamp=token
+        pendingIndex=i
+        pendingTrack=track
+        pendingJob=Task {
+            guard let (url,via)=try? await resolve(track), !Task.isCancelled,
+                  stamp==token, player.currentItem === active, i==upcoming else { return }
+            let item=AVPlayerItem(url:url)
+            guard player.canInsert(item, after:active) else { return }
+            pendingVia=via
+            standby=item
+            player.insert(item,after:active)
+            player.actionAtItemEnd = .advance
         }
-        guard let deck=standby,deck.currentItem?.status == .readyToPlay else { return }
-        let newDuration=deck.currentItem?.duration.seconds ?? 0
-        let limit=newDuration.isFinite && newDuration>0 ? newDuration : duration
-        let span=min(crossfade,min(duration,limit)/Double(playbackSpeed)*0.45)
-        guard span>0,left<=span else { return }
-        if !overlapping { overlapping=true;deck.play() }
-        guard deck.timeControlStatus == .playing else { return }
-        let angle=min(1,max(0,1-left/span))*Double.pi/2
-        player.volume=Float(cos(angle))
-        deck.volume=Float(sin(angle))
     }
 
-    private func promoteStandby()->Bool {
-        guard let i=upcoming,i==pendingIndex,let t=pendingTrack,t==queue[i],
-              let deck=standby,let item=deck.currentItem,item.status == .readyToPlay else { return false }
-        let via=pendingVia
-        standby=nil
+    private func acceptNext(_ item: AVPlayerItem, manual:Bool=false) {
+        guard item === standby, item === player.currentItem, queue.indices.contains(pendingIndex),
+              let track=pendingTrack, queue[pendingIndex]==track else { return }
+        finalize(ended:!manual)
+        if !manual && pendingIndex != index { back.append(index) }
+        index=pendingIndex
+        viaSC=pendingVia
         cancelStandby()
-        if let timeObs { player.removeTimeObserver(timeObs) }
-        bag.removeAll()
-        player.pause()
         token += 1
-        back.append(index)
-        index=i
-        player=deck
-        player.volume=1
-        viaSC=via
-        let seconds=player.currentTime().seconds
-        position=seconds.isFinite ? seconds : 0
-        duration=t.duration
-        started=false
-        loadCover(t,token)
-        setupObservers()
+        position=0
+        duration=track.duration
+        loadCover(track,token)
         observe(item,token)
-        if wantsPlay { player.play() }
-        updateNowPlaying()
-        return true
-    }
-    func mixURL(_ track:Track) async throws -> URL {
-        let (url,_) = try await resolve(track)
-        guard url.scheme=="https", !url.absoluteString.lowercased().contains("m3u8") else {
-            throw APIError(message:"Для этого потока недоступен DJ-режим. Выберите аудиофайл.")
-        }
-        return url
+        statusChanged(player.timeControlStatus)
+        if wantsPlay && player.timeControlStatus == .paused { player.play() }
     }
 
     private var bag = Set<AnyCancellable>()
@@ -234,6 +203,7 @@ final class Player: ObservableObject {
         if let data = d.data(forKey: "history"), let h = try? JSONDecoder().decode([Track].self, from: data) { history = h.filter { !$0.id.hasPrefix("jf:") } }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
+        player.actionAtItemEnd = .pause
         setupObservers()
         setupRemote()
     }
@@ -292,7 +262,7 @@ final class Player: ObservableObject {
         cancelStandby()
         wantsPlay=false
         player.pause()
-        player.replaceCurrentItem(with:nil)
+        player.removeAllItems()
         itemObs=nil; endObs=nil; started=false; back=[]
         queue=[]; index = -1; position=0; duration=0; mode = .normal
         coverImage=nil; waveBatch=nil; fullPlayer=false
@@ -387,6 +357,12 @@ final class Player: ObservableObject {
 
     func play(index i: Int) {
         guard queue.indices.contains(i) else { return }
+        if i==pendingIndex,let item=standby,item.status != .failed {
+            wantsPlay=true
+            if player.currentItem !== item { player.advanceToNextItem() }
+            acceptNext(item,manual:true)
+            return
+        }
         finalize(ended: false)
         token += 1
         let tok = token
@@ -394,7 +370,7 @@ final class Player: ObservableObject {
         wantsPlay=true
         if MPMediaLibrary.authorizationStatus() == .authorized { MPMusicPlayerController.applicationMusicPlayer.pause() }
         player.pause()
-        player.replaceCurrentItem(with: nil)
+        player.removeAllItems()
         index = i; started = false; position = 0; viaSC = false
         let t = queue[i]
         duration = t.duration
@@ -408,7 +384,7 @@ final class Player: ObservableObject {
                 if via { toast("Играю через SoundCloud") }
                 let item = AVPlayerItem(url: url)
                 observe(item, tok)
-                player.replaceCurrentItem(with: item)
+                player.insert(item, after:nil)
                 if wantsPlay {player.play()}
             } catch {
                 guard tok == token else { return }
@@ -444,13 +420,19 @@ final class Player: ObservableObject {
         endObs = NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime, object: item).sink { [weak self] _ in
             Task { @MainActor in
                 guard let self = self, tok == self.token else { return }
+                // The currentItem observation owns the automatic handoff.
+                if self.standby != nil && self.player.actionAtItemEnd == .advance { return }
                 self.finalize(ended: true)
-                if !self.promoteStandby() {self.next(auto: true)}
+                self.next(auto: true)
             }
         }
     }
 
     private func setupObservers() {
+        player.publisher(for: \.currentItem).receive(on: DispatchQueue.main).sink { [weak self] item in
+            guard let item else { return }
+            self?.acceptNext(item)
+        }.store(in:&bag)
         let observed = player
         player.publisher(for: \.timeControlStatus).receive(on: DispatchQueue.main).sink { [weak self] s in
             Task { @MainActor in if self?.player === observed { self?.statusChanged(s) } }
@@ -471,8 +453,7 @@ final class Player: ObservableObject {
 
     private func statusChanged(_ s: AVPlayer.TimeControlStatus) {
         isPlaying = s != .paused
-        if overlapping && s == .waitingToPlayAtSpecifiedRate { standby?.pause() }
-        if overlapping && s == .playing && wantsPlay { standby?.play() }
+        if let item=standby, item === player.currentItem { return }
         updateNowPlaying()
         guard s == .playing, !started, let t = current else { return }
         started = true
@@ -507,7 +488,8 @@ final class Player: ObservableObject {
         }
         var i = 0
         if shuffle && mode != .wave && queue.count > 1 {
-            repeat { i = Int.random(in: 0..<queue.count) } while i == index
+            if pendingIndex >= 0 && pendingIndex != index { i=pendingIndex }
+            else { repeat { i = Int.random(in: 0..<queue.count) } while i == index }
         } else {
             i = index + 1
             if i >= queue.count {
@@ -539,14 +521,14 @@ final class Player: ObservableObject {
     }
 
     func resume() { if current != nil { wantsPlay=true;player.play() } }
-    func pause() { wantsPlay=false;standby?.pause();player.pause() }
+    func pause() { wantsPlay=false;player.pause() }
     func togglePlay() {
         if current == nil { Task { await startWave() }; return }
         if player.timeControlStatus == .paused { resume() } else { pause() }
     }
 
     func seek(to s: Double) {
-        cancelStandby()
+        if duration-s>60 { cancelStandby() }
         player.seek(to: CMTime(seconds: s, preferredTimescale: 600))
         position = s
         updateNowPlaying()

@@ -25,6 +25,7 @@ function mapTrack(t) {
     artist: (t.artists || []).map((a) => a.name).join(', '),
     artistId: t.artists && t.artists[0] ? String(t.artists[0].id) : null,
     album: album.title || '',
+    clip: t.backgroundVideoUri || null,
     genre: album.genre, year: album.year,
     cover: coverUrl(t.coverUri || t.ogImage, 400),
     thumb: coverUrl(t.coverUri || t.ogImage, 100),

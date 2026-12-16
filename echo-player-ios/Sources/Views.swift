@@ -141,6 +141,7 @@ struct NowPlayingView: View {
     @EnvironmentObject var p: Player
     @State private var lyrics = false
     @State private var quiet = false
+    @State private var artist:Track?
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var dragging = false
     @State private var dragValue = 0.0
@@ -182,6 +183,9 @@ struct NowPlayingView: View {
                             .frame(width:geo.size.width,height:geo.size.height).clipped()
                             .id(p.current?.id).transition(.opacity)
                     } else { Aurora() }
+                    if look.video && !reduce && look.motion, let track=p.current {
+                        TrackVideo(track:track).id(track.id)
+                    }
                     if !quiet {
                         Color.black.opacity(lyrics ? 0.65 : look.dim*0.52)
                         LinearGradient(colors:[.black.opacity(0.52),.clear,.black.opacity(0.78),.black.opacity(0.97)],startPoint:.top,endPoint:.bottom)
@@ -190,7 +194,6 @@ struct NowPlayingView: View {
             }.frame(width:geo.size.width,height:geo.size.height).clipped()
         }.animation(reduce || !look.motion ? nil : .easeInOut(duration:0.45),value:p.current?.id)
     }
-    @State private var dj = false
     private func layout(_ cover:CGFloat) -> some View {
             VStack(spacing: 10) {
                 HStack {
@@ -199,7 +202,6 @@ struct NowPlayingView: View {
                     Text(look.source ? badge : "ECHO").font(.caption.bold()).tracking(1.6).textCase(.uppercase)
                     Spacer()
                     Menu {
-                        Button("DJ-режим") { dj = true }
                         Button("Оформление") { customize = true }
                         Button("Скрыть управление") { quiet = true }
                         if let t=p.current { AddToMix(track:t) }
@@ -224,13 +226,18 @@ struct NowPlayingView: View {
                     titles
                 }
                 seekBar.fixedSize(horizontal:false,vertical:true)
-                controls.padding(.vertical,9).padding(.horizontal,10)
-                    .background(Color.white.opacity(0.055+look.panel*0.16),in:RoundedRectangle(cornerRadius:29,style:.continuous))
+                controls.padding(.vertical,10).padding(.horizontal,8)
+                    .background(Color.white.opacity(0.055+look.panel*0.16),in:RoundedRectangle(cornerRadius:24,style:.continuous))
                 tools.fixedSize(horizontal:false,vertical:true)
             }
             .padding(.horizontal, 18).padding(.vertical, 6)
             .animation(reduce || !look.motion ? nil : .easeInOut(duration:0.4),value:p.current?.id)
-            .sheet(isPresented:$dj) { DJView() }
+            .sheet(item:$artist){ t in
+                NavigationStack {
+                    if t.id.hasPrefix("echo:"){ Hub("person:"+t.artist) }
+                    else { ArtistPage(name:t.artist,artistID:t.artistID,portrait:nil,seed:p.queue.filter{$0.artist==t.artist}) }
+                }.presentationDragIndicator(.visible)
+            }
             .sheet(isPresented:$customize) { NavigationStack { AppearanceView() } }
             .sheet(isPresented: $showQueue) {
                 NavigationStack { QueueView() }.presentationDragIndicator(.visible)
@@ -239,7 +246,6 @@ struct NowPlayingView: View {
     private var tools: some View {
         HStack(spacing:0) {
             ctl(lyrics ? "photo" : "text.quote",on:lyrics) { lyrics.toggle() }.accessibilityLabel("Текст песни")
-            Button { dj=true } label: { Text("DJ").font(.headline.bold()).frame(maxWidth:.infinity,minHeight:44) }.accessibilityLabel("DJ-режим")
             Menu {
                 ForEach([15,30,45,60],id:\.self) { m in Button("Через "+String(m)+" мин"){p.sleepAfter(m)} }
                 if p.sleepUntil != nil { Button("Отменить"){p.sleepAfter(0)} }
@@ -253,7 +259,7 @@ struct NowPlayingView: View {
                 }
             } label: { Text(String(format:"%g×",p.playbackSpeed)).frame(maxWidth:.infinity,minHeight:44) }
             ctl("list.bullet") { showQueue=true }.accessibilityLabel("Очередь")
-        }.padding(5).background(Color.white.opacity(0.055),in:RoundedRectangle(cornerRadius:20))
+        }.padding(.horizontal,8)
     }
     @State private var showQueue = false
 
@@ -285,8 +291,10 @@ struct NowPlayingView: View {
             VStack(alignment:look.centered ? .center : .leading,spacing:5) {
                 Text(p.current?.title ?? "Echo Player")
                     .font(.system(size: look.titleSize, weight: .bold, design: look.rounded ? .rounded : .default)).lineLimit(1)
-                Text(p.current == nil ? "Запустите Орбиту" : (p.current?.artist ?? ""))
-                    .font(.system(size: 17)).foregroundColor(.white.opacity(0.72)).lineLimit(1)
+                Button { artist=p.current } label: {
+                    Text(p.current == nil ? "Запустите Орбиту" : (p.current?.artist ?? ""))
+                        .font(.system(size: 17)).foregroundColor(.white.opacity(0.8)).lineLimit(1)
+                }.disabled(p.current == nil)
             }.frame(maxWidth:.infinity,alignment:look.centered ? .center : .leading)
             if !look.centered { Spacer() }
             if let t = p.current, !t.independent {
@@ -551,7 +559,6 @@ struct LibraryView: View {
         NavigationStack {
             List {
                 Section("Моя музыка") {
-                    NavigationLink { DJView() } label: { Label("DJ-режим", systemImage:"slider.horizontal.3") }
                     NavigationLink { MyMixes() } label: { Label("Мои плейлисты",systemImage:"square.grid.2x2") }
                     NavigationLink { Hub("catalog") } label: { Label("Релизы Echo",systemImage:"music.note") }
                     NavigationLink { ServicesView() } label: { Label("Сервисы", systemImage: "headphones") }
@@ -622,7 +629,7 @@ struct WaveView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
                     Image("Brand").resizable().frame(width:38,height:38).cornerRadius(12)
-                    Text("ECHO").font(.headline).tracking(4)
+                    Text("Echo").font(.title2.weight(.semibold))
                     Spacer()
                     NavigationLink { SettingsView() } label: { Image(systemName:"gearshape").frame(width:40,height:44) }
                     Button { p.tab = 4 } label: { CoverView(url:c.avatar.isEmpty ? nil : EchoSong.base+"/media/"+c.avatar,size:38,round:true) }
@@ -788,7 +795,7 @@ struct SearchView: View {
     }
     @ViewBuilder private func destination(_ c: Card) -> some View {
         switch c.kind {
-        case .artist: TrackListView(title: c.title) { .tracks(try await p.api.artistTracks(c.key)) }
+        case .artist: ArtistPage(name:c.title,artistID:c.key,portrait:c.cover)
         case .album: TrackListView(title: c.title) { .tracks(try await p.api.albumTracks(c.key)) }
         case .playlist:
             TrackListView(title: c.title) {
@@ -809,7 +816,6 @@ struct SettingsView: View {
         Form {
                 Section { NavigationLink("Плеер и текст песен") { AppearanceView() } }
                 Section("Звук") {
-                    FadeControl()
                     Picker("Качество потока", selection: $p.quality) {
                         Text("Высокое").tag("high")
                         Text("Экономное").tag("low")

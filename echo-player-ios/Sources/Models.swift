@@ -12,6 +12,8 @@ struct Track: Identifiable, Hashable, Codable {
     var available: Bool
     var genre: String?
     var year: Int?
+    var clip:String? = nil
+    var artistID:String? = nil
 }
 
 struct Card: Identifiable, Hashable {

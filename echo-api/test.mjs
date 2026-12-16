@@ -9,6 +9,7 @@ const origin='https://echo.test'
 function setup(){
  const db=new DatabaseSync(':memory:')
  db.exec(readFileSync(new URL('drizzle/0000_echo.sql',import.meta.url),'utf8'))
+ db.exec(readFileSync(new URL('drizzle/0001_cards.sql',import.meta.url),'utf8'))
  const files=new Map()
  const env={
   OWNER_HASH:createHash('sha256').update('test-only').digest('hex'),
@@ -153,4 +154,39 @@ test('SoundCloud and Deezer grants belong only to the initiating session',async 
  }
  await r('/logout',a,{})
  await r('/oauth/lists',a,{provider:'soundcloud'},401)
+})
+test('chat receipt, incremental delivery and deduplication',async()=>{
+ const {request:r,create}=setup()
+ const a=await create('alice'), b=await create('bob')
+ await r('/friend',a,{to:'bob'}); await r('/friend',b,{to:'alice'})
+ const message={to:'alice',text:'First',requestId:'1234567890abcdef'}
+ const {message:m}=await r('/send',b,message)
+ assert.equal((await r('/send',b,message)).message.id,m.id)
+ assert.equal((await r('/chat?to=bob',a)).messages.length,1)
+ assert.deepEqual((await r('/chat?to=bob&after='+m.id,a)).messages,[])
+ await r('/send',a,{to:'bob',text:'Second'})
+ assert.equal((await r('/chat?to=alice&after='+m.id,b)).messages[0].body.text,'Second')
+ await r('/chat?to=alice&after=-1',b,undefined,400)
+})
+test('artist release cards, video, ownership, public profile',async()=>{
+ const {request:r,create}=setup()
+ const a=await create('alice'), b=await create('bob'),c=await create('cora')
+ await r('/claim',a,{code:'test-only'})
+ const bytes=s=>new TextEncoder().encode(s)
+ const vid=bytes('0000ftypisom')
+ await r('/video',b,vid,403)
+ for(const to of ['bob','cora']) await r('/role',a,{to,grant:true})
+ const cover=(await r('/photo',b,bytes('GIF89a'))).id
+ const clip=(await r('/video',b,vid)).id
+ const url='/upload?title=Slow&cover='+cover+'&clip='+clip
+ await r(url,c,bytes('ID3track'),400)
+ const {id}=await r(url,b,bytes('ID3track'))
+ assert.equal((await r('/clip?artist=bob&title=Slow')).clip,clip)
+ const card={id:'echo:'+id,title:'Rivers',caption:'Single'}
+ await r('/release',c,card,404)
+ await r('/release',b,card)
+ assert.equal((await r('/catalog'))[0].caption,card.caption)
+ const artist=await r('/artist?id=bob')
+ assert.equal(artist.role,'artist');assert.equal(artist.email,undefined)
+ await r('/artist?id=alice','',undefined,404)
 })

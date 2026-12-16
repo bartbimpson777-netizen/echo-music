@@ -23,7 +23,7 @@ function song(s) {
   return {id:str(s.id),title:str(s.title,150),artist:str(s.artist,150)}
 }
 const day=86400000
-const cors={'access-control-allow-origin':'*','access-control-allow-headers':'content-type,x-echo-session,range','access-control-allow-methods':'GET,POST,HEAD,OPTIONS','access-control-expose-headers':'Content-Range,Accept-Ranges','cache-control':'no-store','x-content-type-options':'nosniff'}
+const cors={'access-control-allow-origin':'*','access-control-max-age':'600','access-control-allow-headers':'content-type,x-echo-session,range','access-control-allow-methods':'GET,POST,HEAD,OPTIONS','access-control-expose-headers':'Content-Range,Accept-Ranges','cache-control':'no-store','x-content-type-options':'nosniff'}
 const json=(result={},status=200)=>Response.json(result,{status,headers:cors})
 const page=(heading,body)=>new Response(`<!doctype html><html lang="ru"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1"><title>Echo Player</title><style>body{margin:0;color:white;background:radial-gradient(ellipse at 75% 0,#482635,transparent 58%),#0d0c10;font:18px/1.5 system-ui;min-height:100svh;display:grid;place-items:center}main{padding:26px;max-width:660px}h1{font-size:clamp(46px,8vw,95px);line-height:1;letter-spacing:-.05em}b{color:#ff926e;letter-spacing:5px}a{display:inline-block;text-decoration:none;background:#ff926e;color:#17101a;border-radius:40px;padding:14px 24px;margin:16px 8px 0 0}</style><main><b>◉　ECHO</b><h1>${heading}</h1>${body}</main></html>`,{headers:{'content-type':'text/html;charset=utf-8','referrer-policy':'no-referrer','cache-control':'no-store'}})
 async function route(req,env) {
@@ -37,7 +37,7 @@ async function route(req,env) {
  }
  if(req.method==='OPTIONS')return new Response(null,{headers:cors})
  if(path==='/')return page('Музыка<br>на своей орбите','Соберите свою коллекцию, откройте новые релизы и делитесь треками с друзьями в Echo.<p><a href="https://github.com/bartbimpson777-netizen/Jajehejdjs/releases/tag/echo-player-ios-latest">iPhone и iPad</a><a href="https://github.com/bartbimpson777-netizen/Jajehejdjs/releases/tag/echo-player-latest">Windows и Linux</a></p>')
- if(path==='/health')return json({echo:5,db:!!(await first('SELECT 1 FROM users LIMIT 1')||env.DB),bucket:!!env.BUCKET})
+ if(path==='/health')return json({echo:7,db:!!(await first('SELECT 1 FROM users LIMIT 1')||env.DB),bucket:!!env.BUCKET})
  if(/^\/media\/[a-f0-9]{64}$/.test(path)) {
     const key=path.slice(7), head=await env.BUCKET.head(key)
     check(head,'Файл не найден',404)
@@ -55,12 +55,22 @@ async function route(req,env) {
     const object=await env.BUCKET.get(key,options)
     return new Response(object.body,{headers,status:range?206:200})
  }
+ if(path==='/artist'){
+    const artist=await first("SELECT handle,profile,role FROM users WHERE handle=? AND role='artist'",handle(q('id')))
+    check(artist,'Нет страницы артиста',404)
+    const {name,bio,banner,avatar,color,frame,effect,status,role,handle:id}=profile(artist)
+    return json({name,bio,banner,avatar,color,frame,effect,status,role,handle:id})
+ }
+ if(path==='/clip'){
+    const item=await first('SELECT clip FROM releases WHERE handle=? AND title=? AND clip IS NOT NULL ORDER BY created DESC LIMIT 1',handle(q('artist')),str(q('title'),150))
+    return json({clip:item?.clip||null})
+ }
  if(path==='/catalog'){
     const artist=handle(q('artist'))
-    const list=await rows('SELECT id,handle AS artist,title,played,created,cover FROM releases '+(artist?'WHERE handle=? ':'')+'ORDER BY created DESC LIMIT 200',...artist?[artist]:[])
+    const list=await rows('SELECT id,handle AS artist,title,played,created,cover,clip,caption FROM releases '+(artist?'WHERE handle=? ':'')+'ORDER BY created DESC LIMIT 200',...artist?[artist]:[])
     return json(list.map(r=>({...r,id:'echo:'+r.id})))
  }
- const post=req.method==='POST', binary=['/upload','/photo'].includes(path)
+ const post=req.method==='POST', binary=['/upload','/photo','/video'].includes(path)
  const size=Number(req.headers.get('content-length'))
  let data={}
  if(post&&!binary){
@@ -90,7 +100,12 @@ async function route(req,env) {
  }
  const sid=await digest(req.headers.get('x-echo-session')||'')
  if(path.startsWith('/oauth/callback/'))return callback(path.split('/').pop(),env,u,first,run)
- const user=await first('SELECT users.* FROM sessions JOIN users USING(handle) WHERE sessions.id=? AND expires>?',sid,now)
+ const other=handle(q('to')||data.to)
+ const chatting=path==='/chat'||path==='/send'
+ const user=chatting
+    ? await first(`SELECT s.handle, f.accepted FROM sessions s LEFT JOIN friends f
+        ON f.pair=min(s.handle,?)||':'||max(s.handle,?) WHERE s.id=? AND s.expires>?`,other,other,sid,now)
+    : await first('SELECT users.handle,role,profile FROM sessions JOIN users USING(handle) WHERE sessions.id=? AND expires>?',sid,now)
  check(user,'Войдите в Echo',401)
  const me=user.handle, role=user.role
  if(path==='/me')return json(profile(user))
@@ -99,19 +114,23 @@ async function route(req,env) {
     check(/^[a-z0-9_]{1,24}$/.test(prefix))
     return json((await rows('SELECT handle,role,profile FROM users WHERE substr(handle,1,length(?))=? ORDER BY handle LIMIT 25',prefix,prefix)).map(profile))
  }
- const other=handle(q('to')||data.to),pair=[me,other].sort().join(':')
+ const pair=[me,other].sort().join(':')
  if(path==='/friends'){
     const list=await rows('SELECT u.handle,u.role,u.profile,u.playing,u.seen,f.accepted,f.sender FROM friends f JOIN users u ON u.handle=CASE WHEN f.sender=? THEN f.recipient ELSE f.sender END WHERE f.sender=? OR f.recipient=?',me,me,me)
     return json(list.map(r=>({...profile(r),statusLink:r.accepted?'friend':r.sender===me?'sent':'request',song:r.accepted&&r.seen>now-95000?JSON.parse(r.playing):null})))
  }
  if(path==='/chat'||path==='/send'){
-    check(await first('SELECT pair FROM friends WHERE pair=? AND accepted=1',pair),'Чат доступен только друзьям',403)
+    check(user.accepted===1,'Чат доступен только друзьям',403)
     if(path==='/chat'){
-      const messages=await rows('SELECT sender,body,time FROM messages WHERE pair=? ORDER BY id DESC LIMIT 100',pair)
+      const after=Number(q('after')||0)
+      check(Number.isSafeInteger(after)&&after>=0)
+      const messages=await rows('SELECT id,sender,body,time,request_id AS requestId FROM messages WHERE pair=? AND id>? ORDER BY id '+(after?'ASC':'DESC')+' LIMIT 100',pair,after)
+      if(after&&!messages.length)return json({messages:[]})
+      if(!after)messages.reverse()
       const days=await rows('SELECT CAST(time/86400000 AS INTEGER) AS d FROM messages WHERE pair=? GROUP BY d HAVING count(DISTINCT sender)=2 ORDER BY d DESC LIMIT 3650',pair)
       let streak=0
       if(days.length&&days[0].d>=Math.floor(now/day)-1)while(days[streak]?.d===days[0].d-streak)streak++
-      return json({streak,messages:messages.reverse().map(m=>({...m,body:JSON.parse(m.body)}))})
+      return json({streak,messages:messages.map(m=>({...m,body:JSON.parse(m.body)}))})
     }
  }
  if(path==='/services')return json((await services(env,sid,first)).filter(p=>q('v')==='6'||['spotify','youtube'].includes(p.id)))
@@ -144,21 +163,47 @@ async function route(req,env) {
     await rate('message:'+me,60,60000)
     const body={text:str(data.text,1000),song:song(data.song)}
     check(body.text||body.song)
-    await run('INSERT INTO messages(pair,sender,body,time) VALUES(?,?,?,?)',pair,me,JSON.stringify(body),now)
+    const requestId=str(data.requestId,64)||null
+    check(!requestId||/^[a-zA-Z0-9_-]{16,64}$/.test(requestId))
+    const item=await first(`INSERT INTO messages(pair,sender,body,time,request_id) VALUES(?,?,?,?,?)
+       ON CONFLICT(sender,request_id) DO UPDATE SET request_id=excluded.request_id WHERE pair=excluded.pair
+       RETURNING id,sender,body,time,request_id AS requestId`,pair,me,JSON.stringify(body),now,requestId)
+    check(item,'Повторите отправку',409)
+    return json({message:{...item,body:JSON.parse(item.body)}})
  }else if(binary){
-    const audio=path==='/upload', title=str(q('title'),150)
+    const audio=path==='/upload', video=path==='/video', title=str(q('title'),150)
+    if(video)check(role==='artist','Загружать видео могут только артисты',403)
+    const cover=str(q('cover')),clip=str(q('clip')),caption=str(q('caption'),240)
     if(audio)check(role==='artist'&&title,'Публиковать треки могут только артисты',403)
+    if(audio)for(const [key,mime] of [[cover,'image/'],[clip,'video/']]){
+      if(!key)continue
+      check(/^[a-f0-9]{64}$/.test(key),'Выберите файл')
+      const file=await env.BUCKET.head(key)
+      check(file?.customMetadata?.owner===me&&file.httpMetadata.contentType.startsWith(mime),'Выберите свой файл')
+    }
     await rate('file:'+me,20,day)
-    check(size>0&&size<=(audio?32:6)*1024*1024,'Проверьте размер файла')
+    check(size>0&&size<=(audio||video?32:6)*1024*1024,'Проверьте размер файла')
     const bytes=await req.arrayBuffer(), header=new Uint8Array(bytes,0,Math.min(16,bytes.byteLength))
     const s=String.fromCharCode(...header)
-    const type=audio?(s.startsWith('ID3')||header[0]===255&&(header[1]&224)===224?'audio/mpeg':s.slice(4,8)==='ftyp'?'audio/mp4':null):
+    const type=video?(s.slice(4,8)==='ftyp'&&!s.slice(8,12).startsWith('M4A')?'video/mp4':null):audio?(s.startsWith('ID3')||header[0]===255&&(header[1]&224)===224?'audio/mpeg':s.slice(4,8)==='ftyp'?'audio/mp4':null):
       s.startsWith('GIF8')?'image/gif':s.startsWith('\xff\xd8\xff')?'image/jpeg':s.startsWith('\x89PNG')?'image/png':s.slice(8,12)==='WEBP'?'image/webp':null
     check(type&&bytes.byteLength===size,'Неподдерживаемый формат')
     const id=nonce()
-    await env.BUCKET.put(id,bytes,{httpMetadata:{contentType:type}})
-    if(audio)await run('INSERT INTO releases(id,handle,title,created,cover) VALUES(?,?,?,?,?)',id,me,title,now,profile(user).avatar||null)
+    await env.BUCKET.put(id,bytes,{customMetadata:{owner:me},httpMetadata:{contentType:type}})
+    if(audio)await run('INSERT INTO releases(id,handle,title,created,cover,clip,caption) VALUES(?,?,?,?,?,?,?)',id,me,title,now,cover||profile(user).avatar||null,clip||null,caption)
     return json({id})
+ }else if(path==='/release'){
+    check(role==='artist','Нужен статус артиста',403)
+    const title=str(data.title,150)
+    check(title)
+    const cover=str(data.cover)
+    if(cover){
+      check(/^[a-f0-9]{64}$/.test(cover))
+      const file=await env.BUCKET.head(cover)
+      check(file?.customMetadata?.owner===me&&file.httpMetadata.contentType.startsWith('image/'))
+    }
+    const updated=await run('UPDATE releases SET title=?,caption=?,cover=coalesce(?,cover) WHERE id=? AND handle=?',title,str(data.caption,240),cover||null,str(data.id).slice(5),me)
+    check(updated.meta.changes,'Релиз не найден',404)
  }else if(path==='/played'){
     const id=str(data.id).slice(5)
     await rate('played:'+me+id,1,600000)

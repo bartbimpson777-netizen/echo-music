@@ -11,6 +11,7 @@
   const btn=(key,label,style='')=>`<button type="button" class="${style}" data-key="${key}">${label}</button>`;
   const field=(name,hint,type='text',extra='')=>`<input type="${type}" name="${name}" placeholder="${hint}" aria-label="${hint}" ${extra}>`;
   function paint(title,html,back=''){
+    root.classList.toggle('conversation',html.includes('class="chatlog"'));
     root.innerHTML=`<section><header><h1>${title}</h1>${back?btn(back,'Назад','bare'):''}</header>${html}</section><output role="status"></output>`;
     root.parentElement.scrollTop=0;
     if(native)window.scrollTo(0,0);
@@ -44,7 +45,8 @@
   function song(t){
     if(!t)return '';
     const n=songList.push(t)-1;
-    return btn('play:'+n,`▶︎ <span>${esc(t.title)}<small>${esc(t.artist)}</small></span>`,'entry');
+    const art=/^[a-f0-9]{64}$/.test(t.cover)?'<img class="art" alt="" src="'+media(t.cover)+'">':'<span class="playMark" aria-hidden="true">▶</span>';
+    return btn('play:'+n,`${art}<span>${esc(t.title)}<small>${esc(t.artist)}</small></span>`,'entry');
   }
   function card(p){
     const fx=p.effect||'none';
@@ -81,11 +83,15 @@
   function preview(){if(el('#sample')){songList=[];el('#sample').innerHTML=card(draft)}}
   async function photo(blob){
     if(!blob)return;
-    const target=pending;
+    const target=pending, owner=draft;
     if(blob.size>6*1024*1024)throw Error('Выберите файл меньше 6 МБ');
     note('Загружаем…');
     const result=await request('/photo',null,blob);
-    draft[target]=result.id;preview();note('Сохраните изменения');
+    if(draft!==owner)return;
+    draft[target]=result.id;
+    if(target==='cover'&&el('#releaseImage')){
+      el('#releaseImage').src=media(result.id);el('#releaseImage').hidden=false;
+    }else preview();note('Сохраните изменения');
   }
   function friendList(){
     return contacts.map(p=>`<div>${row(p)}
@@ -106,36 +112,102 @@
     timer=setInterval(()=>attempt(update),20000);await update();
   }
   async function person(name){
+    if(!session){
+      const [artist,tracks]=await Promise.all([request('/artist?id='+name),request('/catalog?artist='+name)]);
+      if(page==='person:'+name)paint(esc(artist.name||name),card(artist)+discography(tracks),'catalog');
+      return;
+    }
     const [people,links]=await Promise.all([request('/people?q='+name),request('/friends')]);
     const p=people.find(u=>u.handle===name), status=links.find(c=>c.handle===name)?.statusLink;
     let html=card(p);
     if(name!==me.handle)html+=status==='friend'?btn('chat:'+name,'Написать','hot'):status==='sent'?'<aside>Заявка отправлена</aside>':btn('add:'+name,status?'Принять заявку':'Добавить в друзья','hot');
     if(p.role==='artist'){
       const tracks=await request('/catalog?artist='+name);
-      html+='<h2>Новые релизы</h2>'+tracks.slice(0,5).map(song).join('')+'<h2>Популярное</h2>'+
-        tracks.sort((a,b)=>b.played-a.played).slice(0,10).map(t=>song(t)+'<small>Прослушиваний · '+t.played+'</small>').join('');
+      html+=discography(tracks);
     }
     if(status)html+=btn('remove:'+name,status==='friend'?'Удалить из друзей':'Отменить заявку','bare');
     paint('@'+esc(name),html,name===me.handle?'profile':'friends');
   }
+  function discography(tracks){
+    if(!tracks.length)return '<aside>Здесь появятся релизы артиста</aside>';
+    return '<h2>Новые релизы</h2><div class="records">'+tracks.slice(0,8).map(t=>
+      '<article>'+song(t)+'<small>'+esc(t.caption)+'</small></article>').join('')+'</div><h2>Популярное</h2>'+
+      [...tracks].sort((a,b)=>b.played-a.played).slice(0,10).map(t=>song(t)+'<small>Прослушиваний · '+t.played+'</small>').join('');
+  }
+  let sendChat;
+  function fitChat(){
+    const height=window.visualViewport?.height||innerHeight;
+    root.style.setProperty('--viewport',height+'px');
+  }
+  window.visualViewport?.addEventListener('resize',fitChat);
   async function chat(name){
-    paint('@'+esc(name),`<aside id="streak"></aside><div class="chatlog"></div>
-      <form data-form="chat" data-name="${name}"><div class="line">${field('text','Сообщение','text','required maxlength="1000"')}<button class="hot tiny">↑</button></div></form>
-      <div id="sendTrack"></div><small>Серия растёт, когда вы оба пишете друг другу каждый день по UTC.</small>`,'friends');
-    renderShare(name);
-    const box=el('.chatlog');
-    let last='';
-    async function read(){
-      const {streak,messages}=await request('/chat?to='+name);
-      if(!box.isConnected||JSON.stringify(messages)===last)return;
-      const bottom=!last||box.scrollHeight-box.scrollTop-box.clientHeight<70;
-      last=JSON.stringify(messages);
-      el('#streak').textContent=streak?'🔥 Серия · '+streak:'Начните серию';
+    if(!/^[a-z0-9_]{1,24}$/.test(name))return;
+    paint('@'+esc(name),`<aside id="streak"></aside><div class="chatlog" role="log" aria-label="Переписка"></div>
+      <form data-form="chat" data-name="${name}"><div id="sendTrack"></div><div class="line">${field('text','Сообщение','text','required maxlength="1000" autocomplete="off"')}<button class="hot tiny" aria-label="Отправить">↑</button></div></form>`,'friends');
+    fitChat();renderShare(name);
+    const box=el('.chatlog'), user=me.handle, entries=new Map(), outbox=new Map();
+    let cursor=0, reading=false;
+    function draw(force=false){
+      if(!box.isConnected)return;
+      const bottom=force||box.scrollHeight-box.scrollTop-box.clientHeight<64;
+      const scroll=box.scrollTop;
+      const all=[...[...entries.values()].sort((a,b)=>a.id-b.id),...outbox.values()];
       songList=[];
-      box.innerHTML=messages.map(m=>`<div class="bubble ${m.sender===me.handle?'mine':''}">${esc(m.body.text)}${song(m.body.song)}</div>`).join('');
-      if(bottom)box.scrollTop=box.scrollHeight;
+      box.innerHTML=all.map(m=>`<div class="bubble ${m.sender===user?'mine':''}">${esc(m.body.text)}${song(m.body.song)}
+       <small>${m.failed?btn('retry:'+m.requestId,'Не отправлено · Повторить','bare'):m.id?new Date(m.time).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}):'Отправляем…'}</small></div>`).join('')||'<aside>Напишите первое сообщение</aside>';
+      box.scrollTop=bottom?box.scrollHeight:scroll;
     }
-    timer=setInterval(()=>attempt(read),5500);await read();
+    function accept(m){
+      entries.set(m.id,m);
+      if(m.sender===user)outbox.delete(m.requestId);
+    }
+    async function deliver(m){
+      m.failed=false;outbox.set(m.requestId,m);draw(true);
+      try{
+        const {message}=await request('/send',{to:name,...m.body,requestId:m.requestId});
+        if(message)accept(message);
+        else {outbox.delete(m.requestId);await read()}
+      }catch(e){m.failed=true;if(box.isConnected)note(e.message)}
+      draw();
+    }
+    sendChat=(body,retry)=>{
+      if(!box.isConnected)return;
+      const item=retry?outbox.get(retry):{sender:user,body,requestId:Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')};
+      if(item)return deliver(item);
+    };
+    async function read(){
+      if(reading||document.hidden||!box.isConnected)return;
+      reading=true;
+      try{
+        const {streak,messages}=await request('/chat?to='+name+'&after='+cursor);
+        if(!box.isConnected)return;
+        const initial=!cursor;
+        if(streak!==undefined)el('#streak').textContent=streak?'Серия · '+streak+' дн.':'Напишите друг другу, чтобы начать серию';
+        if(!initial&&!messages.length)return;
+        for(const m of messages){accept(m);cursor=Math.max(cursor,m.id)}
+        draw(initial);
+      }finally{reading=false}
+    }
+    timer=setInterval(()=>attempt(read),1500);await read();
+  }
+  let records=[];
+  async function studio(index){
+    if(me.role!=='artist')throw Error('Публиковать музыку могут только артисты');
+    const target=page;
+    records=await request('/catalog?artist='+me.handle);
+    if(target!==page)return;
+    const t=records[index];
+    draft={};
+    paint(t?'Карточка релиза':'Студия артиста',`
+      <form data-form="studio" data-id="${esc(t?.id)}">
+      <button class="coverPick" type="button" data-key="photo:cover"><img id="releaseImage" alt="" ${t?.cover?'src="'+media(t.cover)+'"':'hidden'}>Выбрать обложку</button>
+      <input type=file hidden accept="image/*" id="photoPick">
+      ${field('title','Название трека','text','required maxlength="150" value="'+esc(t?.title)+'"')}
+      <textarea name="caption" placeholder="История трека" maxlength="240">${esc(t?.caption)}</textarea>
+      ${t?'':'<label>Аудио · MP3 или M4A<input type=file name="track" required accept=".mp3,.m4a,audio/mpeg,audio/mp4"></label><label>Клип · MP4, по желанию<input type=file name="video" accept=".mp4,video/mp4"></label><small>До 32 МБ на файл. Клип играет без звука. Загружайте только свои работы.</small>'}
+      <button class="hot">${t?'Сохранить карточку':'Опубликовать трек'}</button></form>
+      ${t?'':'<h2>Мои релизы</h2>'+records.map((r,i)=>btn('studio:'+i,esc(r.title)+' · Изменить','entry')).join('')}`,t?'studio':'profile');
+    el('#photoPick').onchange=e=>attempt(()=>photo(e.target.files[0]));
   }
   function renderShare(name){
     if(el('#sendTrack'))el('#sendTrack').innerHTML=current?btn('send:'+name,'Отправить · '+esc(current.title)):'';
@@ -160,7 +232,7 @@
     }
   }
   async function open(key){
-    clearInterval(timer);songList=[];page=key;
+    clearInterval(timer);sendChat=null;songList=[];page=key;
     const id=++epoch;
     await attempt(async()=>{
       paint('Echo','<aside>Загрузка…</aside>');
@@ -179,8 +251,9 @@
         }
         return;
       }
+      if(!session&&key.startsWith('person:'))return person(key.split(':')[1]);
       if(!session){auth(false);return}
-      me=await request('/me');
+      if(!me||key==='profile')me=await request('/me');
       if(id!==epoch)return;
       send('avatar',me.avatar||'');
       const [action,name]=key.split(':');
@@ -195,13 +268,16 @@
         return paint('Управление','<form data-form="'+(admin?'role':'claim')+'">'+
          (admin?field('to','@логин')+'<select name="role"><option value="artist">Сделать артистом</option><option value="listener">Снять роль артиста</option></select>':field('code','Личный ключ владельца','password','autocomplete="off"'))+'<button class="hot">Применить</button></form>','profile');
       }
-      if(action==='studio')return paint('Студия','<form data-form="studio">'+field('title','Название трека','text','required maxlength="150"')+
-       '<input type=file name="track" required accept=".mp3,.m4a,audio/mpeg,audio/mp4"><small>MP3 или M4A до 32 МБ. Трек будет доступен всем. Загружайте только свою музыку.</small><button class="hot">Опубликовать</button></form>','profile');
+      if(action==='studio')return studio(name);
     });
   }
   root.onsubmit=e=>{
     e.preventDefault();
     const f=e.target,d=Object.fromEntries(new FormData(f)),name=f.dataset.name;
+    if(f.dataset.form==='chat'){
+      if(d.text.trim()){f.reset();f.elements.text.focus();sendChat({text:d.text})}
+      return;
+    }
     attempt(async()=>{
       switch(f.dataset.form){
         case 'auth':{
@@ -216,11 +292,18 @@
           const matches=await request('/people?q='+encodeURIComponent(d.q));
           el('#matches').innerHTML=matches.map(row).join('')||'<aside>Никого не нашли</aside>';return;
         }
-        case 'chat':await request('/send',{to:name,text:d.text});f.reset();return open('chat:'+name);
-        case 'studio':
-          if(!d.track.size||d.track.size>32*1024*1024)throw Error('Проверьте размер записи');
-          note('Публикуем…');await request('/upload?title='+encodeURIComponent(d.title),null,d.track);
-          return open('person:'+me.handle);
+        case 'studio':{
+          const id=f.dataset.id, cover=draft.cover||'';
+          if(id)await request('/release',{id,title:d.title,caption:d.caption,cover});
+          else{
+            if(!d.track.size||Math.max(d.track.size,d.video?.size||0)>32*1024*1024)throw Error('Проверьте размер записи');
+            note('Публикуем…');
+            const clip=d.video?.size?(await request('/video',null,d.video)).id:'';
+            await request('/upload?'+new URLSearchParams({title:d.title,caption:d.caption,cover,clip}),null,d.track);
+          }
+          if(f.isConnected)return open('person:'+me.handle);
+          return;
+        }
       }
     },e.submitter);
   };
@@ -244,7 +327,9 @@
           draft.favorite=action==='favorite'?current:null;return preview();
         case 'add':case 'remove':
           await request('/friend',{to:a,remove:action==='remove'});return open('friends');
-        case 'react':case 'send':
+        case 'retry':return sendChat(null,a);
+        case 'send':return sendChat({song:current});
+        case 'react':
           await request('/send',{to:a,text:b,song:b?contacts.find(p=>p.handle===a).song:current});
           return open('chat:'+a);
         case 'connect':
@@ -273,7 +358,7 @@
   window.echoHub={
     open(key,token,track,share){session=token;current=track;sharing=share;open(key)},
     track(t){current=t;if(page?.startsWith('chat:'))renderShare(page.split(':')[1])},
-    close(){clearInterval(timer);epoch++;root.replaceChildren();page=null;session='';me=null;contacts=[];songList=[];draft=null;transfer=null},
+    close(){clearInterval(timer);sendChat=null;root.classList.remove('conversation');epoch++;root.replaceChildren();page=null;session='';me=null;contacts=[];songList=[];draft=null;transfer=null},
     photo(base64){attempt(()=>photo(new Blob([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))])))},
     error:note
   };

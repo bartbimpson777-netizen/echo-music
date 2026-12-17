@@ -213,7 +213,7 @@ struct Portrait:View {
             if frame=="polar" {
                 var path=Path()
                 path.addEllipse(in:rect.insetBy(dx:-r*0.1,dy:-r*0.1))
-                ctx.stroke(path,with:.linearGradient(Gradient(colors:[.indigo,.mint,.cyan,.indigo]),start:CGPoint(x:-r,y:-r),end:CGPoint(x:r,y:r)),lineWidth:r*0.12)
+                ctx.stroke(path,with:.linearGradient(Gradient(colors:[.indigo,.mint,.cyan,.indigo]),startPoint:CGPoint(x:-r,y:-r),endPoint:CGPoint(x:r,y:r)),lineWidth:r*0.12)
             }
             if frame=="gaze" {
                 for side in [-1.0,1.0] {

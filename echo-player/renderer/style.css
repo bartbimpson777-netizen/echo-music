@@ -626,3 +626,8 @@ body.still .view{animation:none}
 #editMix .option,#deleteAlbum{min-height:44px}
 #deleteAlbum{color:#ff898a;margin-top:16px}
 #editRows{max-height:28vh;overflow-y:auto}
+
+/* Keep photo actions readable in the compact editor column. */
+#echoHub #pictures .bare{flex:none;white-space:nowrap;min-width:76px;color:#e4cec7}
+#echoHub #pictures .entry{flex:1}
+#echoHub:has(.styling) output:not(:empty){pointer-events:none;position:sticky;bottom:12px;width:fit-content;max-width:90%;margin:auto;background:#27272c;border-radius:20px;padding:8px 16px}

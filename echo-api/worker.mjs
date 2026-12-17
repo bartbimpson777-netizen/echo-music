@@ -26,6 +26,62 @@ const day=86400000
 const cors={'access-control-allow-origin':'*','access-control-max-age':'600','access-control-allow-headers':'content-type,x-echo-session,range','access-control-allow-methods':'GET,POST,HEAD,OPTIONS','access-control-expose-headers':'Content-Range,Accept-Ranges','cache-control':'no-store','x-content-type-options':'nosniff'}
 const json=(result={},status=200)=>Response.json(result,{status,headers:cors})
 const page=(heading,body)=>new Response(`<!doctype html><html lang="ru"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1"><title>Echo Player</title><style>body{margin:0;color:white;background:radial-gradient(ellipse at 75% 0,#482635,transparent 58%),#0d0c10;font:18px/1.5 system-ui;min-height:100svh;display:grid;place-items:center}main{padding:26px;max-width:660px}h1{font-size:clamp(46px,8vw,95px);line-height:1;letter-spacing:-.05em}b{color:#ff926e;letter-spacing:5px}a{display:inline-block;text-decoration:none;background:#ff926e;color:#17101a;border-radius:40px;padding:14px 24px;margin:16px 8px 0 0}</style><main><b>◉　ECHO</b><h1>${heading}</h1>${body}</main></html>`,{headers:{'content-type':'text/html;charset=utf-8','referrer-policy':'no-referrer','cache-control':'no-store'}})
+// Some proxies remove Content-Length. Bound the bytes as they arrive, even then.
+async function readBody(req,limit){
+ const claimed=req.headers.get('content-length')
+ const checkSize=n=>check(Number.isSafeInteger(n)&&n>=0&&n<=limit,'Проверьте размер файла',413)
+ if(claimed!=null)checkSize(Number(claimed))
+ if(!req.body)return new Uint8Array()
+ const reader=req.body.getReader(), chunks=[]
+ let length=0
+ try{
+   for(;;){
+     const {value,done}=await reader.read()
+     if(done)break
+     length+=value.byteLength
+     checkSize(length)
+     chunks.push(value)
+   }
+ }catch(error){await reader.cancel().catch(()=>{});throw error}
+ if(chunks.length===1)return chunks[0]
+ const data=new Uint8Array(length)
+ let offset=0
+ for(const chunk of chunks){data.set(chunk,offset);offset+=chunk.byteLength}
+ return data
+}
+function photoType(bytes){
+ const fail='Выберите фото в формате JPEG, PNG, GIF или WebP'
+ const n=bytes.length
+ check(n>=14,fail)
+ const v=new DataView(bytes.buffer,bytes.byteOffset,n)
+ const tag=(i,len)=>String.fromCharCode(...bytes.subarray(i,i+len))
+ const dimensions=(mime,w,h)=>{
+   check(w&&h&&w<=8192&&h<=8192&&w*h<=20000000,'Слишком большое разрешение фото')
+   return 'image/'+mime
+ }
+ if(['GIF87a','GIF89a'].includes(tag(0,6))&&n>=26&&bytes.includes(0x2c,13)&&bytes.includes(0x3b,14)){
+   return dimensions('gif',v.getUint16(6,true),v.getUint16(8,true))
+ }
+ if(n>=45&&tag(0,8)==='\x89PNG\r\n\x1a\n'&&tag(12,4)==='IHDR'&&tag(n-8,4)==='IEND'){
+   return dimensions('png',v.getUint32(16),v.getUint32(20))
+ }
+ if(n>=30&&tag(0,4)==='RIFF'&&tag(8,4)==='WEBP'&&v.getUint32(4,true)+8<=n){
+   const kind=tag(12,4)
+   if(kind==='VP8X')return dimensions('webp',1+(v.getUint32(24,true)&0xffffff),1+(v.getUint32(26,true)>>>8))
+   if(kind==='VP8L'&&bytes[20]===47)return dimensions('webp',1+(v.getUint32(21,true)&16383),1+((v.getUint32(21,true)>>>14)&16383))
+   if(kind==='VP8 ')return dimensions('webp',v.getUint16(26,true)&16383,v.getUint16(28,true)&16383)
+ }
+ if(v.getUint16(0)===0xffd8&&v.getUint16(n-2)===0xffd9){
+   for(let i=2;i+10<n&&bytes[i]===255;){
+      const code=bytes[i+1],length=v.getUint16(i+2)
+      if(code===255){i++;continue}
+      if(length<2||i+length+2>n||code===218)break
+      if([192,193,194].includes(code)&&length>=8)return dimensions('jpeg',v.getUint16(i+7),v.getUint16(i+5))
+      i+=length+2
+   }
+ }
+ check(false,fail)
+}
 async function route(req,env) {
  const u=new URL(req.url), path=u.pathname, q=k=>u.searchParams.get(k), now=Date.now()
  const sql=(s,...args)=>env.DB.prepare(s).bind(...args)
@@ -37,7 +93,7 @@ async function route(req,env) {
  }
  if(req.method==='OPTIONS')return new Response(null,{headers:cors})
  if((req.method==="GET"||req.method==="HEAD")&&typeof siteAsset==="function"){const asset=siteAsset(path,req);if(asset)return asset}
- if(path==='/health')return json({echo:7,db:!!(await first('SELECT 1 FROM users LIMIT 1')||env.DB),bucket:!!env.BUCKET})
+ if(path==='/health')return json({echo:8,db:!!(await first('SELECT 1 FROM users LIMIT 1')||env.DB),bucket:!!env.BUCKET})
  if(/^\/media\/[a-f0-9]{64}$/.test(path)) {
     const key=path.slice(7), head=await env.BUCKET.head(key)
     check(head,'Файл не найден',404)
@@ -58,8 +114,8 @@ async function route(req,env) {
  if(path==='/artist'){
     const artist=await first("SELECT handle,profile,role FROM users WHERE handle=? AND role='artist'",handle(q('id')))
     check(artist,'Нет страницы артиста',404)
-    const {name,bio,banner,avatar,color,frame,effect,status,role,handle:id}=profile(artist)
-    return json({name,bio,banner,avatar,color,frame,effect,status,role,handle:id})
+    const {name,bio,banner,avatar,wallpaper,color,frame,effect,status,role,handle:id}=profile(artist)
+    return json({name,bio,banner,avatar,wallpaper,color,frame,effect,status,role,handle:id})
  }
  if(path==='/clip'){
     const item=await first('SELECT clip FROM releases WHERE handle=? AND title=? AND clip IS NOT NULL ORDER BY created DESC LIMIT 1',handle(q('artist')),str(q('title'),150))
@@ -71,12 +127,9 @@ async function route(req,env) {
     return json(list.map(r=>({...r,id:'echo:'+r.id})))
  }
  const post=req.method==='POST', binary=['/upload','/photo','/video'].includes(path)
- const size=Number(req.headers.get('content-length'))
  let data={}
  if(post&&!binary){
-    check(size<64000)
-    const body=await req.text()
-    check(body.length<64000)
+    const body=new TextDecoder().decode(await readBody(req,63999))
     try { data=JSON.parse(body||'{}');check(data&&typeof data==='object') }catch{check(false)}
  }
  const mailReady=!!(env.RESEND_API_KEY && env.MAIL_FROM)
@@ -239,7 +292,15 @@ async function route(req,env) {
  }else if(path==='/profile'){
     const p={name:str(data.name,60),bio:str(data.bio,500),status:str(data.status),color:str(data.color),effect:str(data.effect),frame:str(data.frame),favorite:song(data.favorite)}
     check(/^#[a-f0-9]{6}$/i.test(p.color)&&/^[a-z]*$/.test(p.effect+p.frame))
-    for(const key of ['avatar','banner'])if(/^[a-f0-9]{64}$/.test(data[key]))p[key]=data[key]
+    await rate('profile:'+me,30,60000)
+    await Promise.all(['avatar','banner','wallpaper'].map(async key=>{
+      const id=data[key]
+      if(id==null||id==='')return
+      check(typeof id==='string'&&/^[a-f0-9]{64}$/.test(id),'Выберите фото')
+      const file=await env.BUCKET.head(id)
+      check(file?.customMetadata?.owner===me && file.httpMetadata?.contentType?.startsWith('image/'),'Выберите своё фото')
+      p[key]=id
+    }))
     await run('UPDATE users SET profile=? WHERE handle=?',JSON.stringify(p),me)
  }else if(path==='/presence'){
     await run('UPDATE users SET playing=?,seen=? WHERE handle=?',JSON.stringify(song(data.song)),now,me)
@@ -273,12 +334,12 @@ async function route(req,env) {
       check(file?.customMetadata?.owner===me&&file.httpMetadata.contentType.startsWith(mime),'Выберите свой файл')
     }
     await rate('file:'+me,20,day)
-    check(size>0&&size<=(audio||video?32:6)*1024*1024,'Проверьте размер файла')
-    const bytes=await req.arrayBuffer(), header=new Uint8Array(bytes,0,Math.min(16,bytes.byteLength))
+    const bytes=await readBody(req,(audio||video?32:6)*1024*1024)
+    check(bytes.length>0,'Пустой файл')
+    const header=bytes.subarray(0,16)
     const s=String.fromCharCode(...header)
-    const type=video?(s.slice(4,8)==='ftyp'&&!s.slice(8,12).startsWith('M4A')?'video/mp4':null):audio?(s.startsWith('ID3')||header[0]===255&&(header[1]&224)===224?'audio/mpeg':s.slice(4,8)==='ftyp'?'audio/mp4':null):
-      s.startsWith('GIF8')?'image/gif':s.startsWith('\xff\xd8\xff')?'image/jpeg':s.startsWith('\x89PNG')?'image/png':s.slice(8,12)==='WEBP'?'image/webp':null
-    check(type&&bytes.byteLength===size,'Неподдерживаемый формат')
+    const type=video?(s.slice(4,8)==='ftyp'&&!s.slice(8,12).startsWith('M4A')?'video/mp4':null):audio?(s.startsWith('ID3')||header[0]===255&&(header[1]&224)===224?'audio/mpeg':s.slice(4,8)==='ftyp'?'audio/mp4':null):photoType(bytes)
+    check(type,'Неподдерживаемый формат')
     const id=nonce()
     await env.BUCKET.put(id,bytes,{customMetadata:{owner:me},httpMetadata:{contentType:type}})
     if(audio)await run('INSERT INTO releases(id,handle,title,created,cover,clip,caption) VALUES(?,?,?,?,?,?,?)',id,me,title,now,cover||profile(user).avatar||null,clip||null,caption)

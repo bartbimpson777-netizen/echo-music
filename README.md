@@ -20,8 +20,8 @@
 | Платформа | Файл | Установка |
 | --- | --- | --- |
 | iOS и iPadOS 16+ | [EchoPlayer.ipa](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-ios-latest/EchoPlayer.ipa) | Последняя готовая сборка без подписи. Подпишите через AltStore или Sideloadly своим Apple ID. |
-| Windows 0.9.0 | [Установщик EXE](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player.Setup.0.9.0.exe) | Запустите установщик и следуйте подсказкам. |
-| Linux 0.9.0 | [AppImage](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player-0.9.0.AppImage) | Разрешите запуск файла как программы в свойствах. |
+| Windows 0.10.0 | [Установщик EXE](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player.Setup.0.10.0.exe) | Запустите установщик и следуйте подсказкам. |
+| Linux 0.10.0 | [AppImage](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player-0.10.0.AppImage) | Разрешите запуск файла как программы в свойствах. |
 
 [Все сборки на GitHub](https://github.com/bartbimpson777-netizen/echo-music/releases) · [Сообщить об ошибке](https://github.com/bartbimpson777-netizen/echo-music/issues)
 

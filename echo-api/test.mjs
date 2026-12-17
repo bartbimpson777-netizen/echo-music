@@ -181,7 +181,7 @@ test('artist release cards, video, ownership, public profile',async()=>{
  const vid=bytes('0000ftypisom')
  await r('/video',b,vid,403)
  for(const to of ['bob','cora']) await r('/role',a,{to,grant:true})
- const cover=(await r('/photo',b,bytes('GIF89a'))).id
+ const cover=(await r('/photo',b,Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64'))).id
  const clip=(await r('/video',b,vid)).id
  const url='/upload?title=Slow&cover='+cover+'&clip='+clip
  await r(url,c,bytes('ID3track'),400)
@@ -272,4 +272,34 @@ test('expired codes, resend invalidation, wrong attempts and delivery errors',as
  fetch.mock.mockImplementation(async()=>new Response('',{status:503}))
  await r('/register','',reg,503)
  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM mail_codes').get().n,0)
+})
+
+test('profile pictures survive reload, cannot be assigned across accounts and support uploads without length',async()=>{
+ const {env,request:r,create}=setup()
+ const a=await create('alice'),b=await create('bob')
+ const pic=readFileSync(new URL('../echo-player/renderer/hub/sky3.jpg',import.meta.url))
+ const response=await worker.fetch(new Request(origin+'/photo',{method:'POST',headers:{'X-Echo-Session':a},body:pic}),env)
+ assert.equal(response.status,200)
+ const {id}=await response.json()
+ const gif=Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64')
+ const banner=(await r('/photo',a,gif)).id
+ const data={color:'#FFAA59',effect:'vinyl',frame:'polar',avatar:id,banner,wallpaper:id}
+ await r('/profile',a,data)
+ for(const user of [await r('/me',a),(await r('/people?q=alice',b))[0]]){
+   for(const [key,value] of Object.entries(data))assert.equal(user[key],value)
+ }
+ const media=await worker.fetch(new Request(origin+'/media/'+id),env)
+ assert.equal(media.headers.get('content-type'),'image/jpeg')
+ assert.deepEqual(Buffer.from(await media.arrayBuffer()),pic)
+ await r('/profile',b,data,400)
+ await r('/profile',a,{...data,avatar:'f'.repeat(64)},400)
+ await r('/photo',a,Buffer.from('GIF89a'),400)
+ await r('/photo',a,new Uint8Array(6291457),413)
+ await r('/photo',a,Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),400)
+ await r('/claim',a,{code:'test-only'})
+ await r('/role',a,{to:'bob',grant:true})
+ const audio=(await r('/upload?title=Single',b,Buffer.from('ID3track'))).id
+ await r('/profile',b,{color:data.color,avatar:audio},400)
+ await r('/profile',a,{color:data.color})
+ assert.equal((await r('/me',a)).avatar,undefined)
 })

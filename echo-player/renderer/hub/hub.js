@@ -6,12 +6,15 @@
   const send=(action,payload=null)=>native?native.postMessage({action,payload}):window.echoCommand(action,payload);
   const el=sel=>root.querySelector(sel);
   const esc=s=>String(s??'').replace(/[<>"'&]/g,c=>'&#'+c.charCodeAt(0)+';');
-  const media=id=>api+'/media/'+id;
+  const media=id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id)?api+'/media/'+id:'';
+  const pictureKeys={avatar:'Аватар',banner:'Баннер',wallpaper:'Фон профиля'};
   let session='', me, current, sharing=false, page, timer, epoch=0, contacts=[], draft, pending, songList=[];
   const btn=(key,label,style='')=>`<button type="button" class="${style}" data-key="${key}">${label}</button>`;
   const field=(name,hint,type='text',extra='')=>`<input type="${type}" name="${name}" placeholder="${hint}" aria-label="${hint}" ${extra}>`;
   function paint(title,html,back=''){
     root.classList.toggle('conversation',html.includes('class="chatlog"'));
+    root.classList.remove('profilePage');
+    root.style.removeProperty('--wall');
     root.innerHTML=`<section><header><h1>${title}</h1>${back?btn(back,'Назад','bare'):''}</header>${html}</section><output role="status"></output>`;
     root.parentElement.scrollTop=0;
     if(native)window.scrollTo(0,0);
@@ -89,37 +92,46 @@
       ${signup?btn('login','Уже есть аккаунт','bare'):btn('register','Создать аккаунт')}
       ${page.startsWith('services')?btn('import','Перенести плейлист из файла'):btn('catalog','Релизы Echo')}${btn('settings','Настройки','bare')}`);
   }
-  const skies={eclipse:'Затмение',tide:'Глубина',gaze:'Взгляд'};
-  const colors={eclipse:'#CCD5E7',tide:'#75DCFF',gaze:'#FF475B'};
+  const skies={eclipse:'Затмение',tide:'Глубина',gaze:'Взгляд',polar:'Полюс',blossom:'Лунный сад',vinyl:'Винил'};
+  const colors={eclipse:'#CCD5E7',tide:'#75DCFF',gaze:'#FF475B',polar:'#70EAD0',blossom:'#FFA8BE',vinyl:'#FFAA59'};
   const sky=p=>Object.hasOwn(skies,p?.effect)?p.effect:'';
   const frame=p=>!Object.hasOwn(skies,p.frame)?'':`<svg class="jewel" viewBox="0 0 120 120" aria-hidden="true">
     <circle cx="60" cy="60" r="51" stroke="currentColor" stroke-width="3" fill="none"/>
+    ${p.frame==='blossom'?Array.from({length:7},(_,i)=>`<g transform="rotate(${i*360/7} 60 60) translate(60 6)">${[0,72,144,216,288].map(a=>`<ellipse cy="4" rx="3" ry="5" transform="rotate(${a})" fill="#ffb5c5"/>`).join('')}<circle r="2" fill="#ffd46a"/></g>`).join(''):''}
+    ${p.frame==='vinyl'?'<circle cx="60" cy="60" r="57" fill="none" stroke="#111" stroke-width="8"/><circle cx="60" cy="60" r="58" fill="none" stroke="#ffac59" stroke-width="2"/>':''}
     <g class="orbiting"><circle cx="60" cy="60" r="55" stroke="#fff" stroke-width="1.5" stroke-dasharray="73 42" fill="none"/>
     <path fill="${p.frame==='tide'?'#ffe3a0':'white'}" d="M20 9l3 9 9 3-9 3-3 10-3-10-10-3 10-3zM106 73l2 6 7 2-7 2-2 7-2-7-7-2 7-2zM50 108l2 5 6 2-6 1-2 5-2-5-6-1 6-2z"/></g>
     ${p.frame==='tide'?'<path class="swell" fill="none" stroke="#70e7ff" stroke-width="5" d="M11 69C48 134 69 44 110 65"/>':p.frame==='gaze'?'<path fill="#ff2540" stroke="#24000b" stroke-width="2" d="M17 36Q9 23 13 0Q18 14 41 12ZM103 36Q111 23 107 0Q102 14 79 12Z"/>':''}</svg>`;
-  const face=p=>`<div class="face ${esc(p.frame||'')}">${p.avatar?'<img alt="" src="'+media(p.avatar)+'">':esc((p.name||p.handle)[0].toUpperCase())}${frame(p)}</div>`;
+  const face=p=>`<div class="face ${esc(p.frame||'')}">${esc((p.name||p.handle)[0].toUpperCase())}${media(p.avatar)?'<img alt="" src="'+media(p.avatar)+'">':''}${frame(p)}</div>`;
   function song(t){
     if(!t)return '';
     const n=songList.push(t)-1;
     const art=/^[a-f0-9]{64}$/.test(t.cover)?'<img class="art" alt="" src="'+media(t.cover)+'">':'<span class="playMark" aria-hidden="true">▶</span>';
     return btn('play:'+n,`${art}<span>${esc(t.title)}<small>${esc(t.artist)}</small></span>`,'entry');
   }
+  function decorate(p){
+    root.classList.add('profilePage');
+    if(media(p.wallpaper))root.style.setProperty('--wall','url("'+media(p.wallpaper)+'")');
+    const fx=el('.person .fx');
+    if(fx){fx.style.setProperty('--tint',p.color||'#ff9678');el('section').append(fx)}
+  }
   function card(p){
     const fx=p.effect||'none';
-    return `<div class="person ${sky(p)} ${p.banner?'custom':''}" style="--tint:${esc(p.color||'#ff9678')}">
+    return `<div class="person ${sky(p)} ${p.banner?'custom':''}" style="--tint:${esc(p.color||'#ff9678')};${media(p.wallpaper)?'--paper:url('+media(p.wallpaper)+')':''}">
      <div class="banner" ${p.banner?'style="background-image:url('+media(p.banner)+')"':''}></div>
-     <div class="artScene"></div><div class="fx ${esc(fx)}">${sky(p)||['stars','sakura'].includes(fx)?Array.from({length:26},(_,i)=>`<i style="left:${i*29%101}%;animation-delay:-${i*1.17}s;font-size:${10+i%6*2}px">${fx==='sakura'?'✿':'✦'}</i>`).join(''):''}</div>
+     <div class="artScene"></div><div class="fx ${esc(fx)}">${sky(p)||['stars','sakura'].includes(fx)?Array.from({length:45},(_,i)=>`<i style="left:${i*29%101}%;animation-delay:-${i*1.17}s;font-size:${10+i%6*2}px">${fx==='sakura'?'✿':fx==='blossom'?'':'✦'}</i>`).join(''):''}</div>
      ${face(p)}<h1>${esc(p.name||p.handle)} ${p.role==='listener'?'':'<span class="badgeEcho">'+(p.role==='admin'?'Владелец':'✓ Артист')+'</span>'}</h1>
      <aside>@${esc(p.handle)}　${esc(p.status)}</aside><p>${esc(p.bio)}</p>
      ${p.favorite?'<small>Любимый трек</small>'+song(p.favorite):''}</div>`;
   }
   const row=p=>btn('person:'+p.handle,face(p)+'<span>'+esc(p.name||p.handle)+'<small>@'+esc(p.handle)+(p.role==='artist'?' · Артист':'')+'</small></span>›','entry nameplate '+sky(p));
   function profile(){
-    paint('Профиль',card(me)+btn('edit','Изменить профиль','hot')+
+    paint('Профиль','<div class="profileLayout">'+card(me)+'<div class="profileActions">'+btn('edit','Изменить профиль','hot')+
      (me.verified?'<small>Почта подтверждена</small>':btn('confirmmail','Подтвердить почту'))+
      (me.role==='artist'?btn('studio','Студия артиста')+btn('person:'+me.handle,'Моя страница артиста'):'')+
      btn('services','Музыкальные сервисы')+btn('settings','Настройки')+
-     '<details><summary>Управление</summary>'+btn('admin',me.role==='admin'?'Права артистов':'Активировать','bare')+btn('logout','Выйти из аккаунта')+'</details>');
+     '<details><summary>Управление</summary>'+btn('admin',me.role==='admin'?'Права артистов':'Активировать','bare')+btn('logout','Выйти из аккаунта')+'</details></div></div>');
+    decorate(me);
   }
   function edit(){
     draft={color:'#ff997b',...me};
@@ -129,8 +141,8 @@
       <div class="line"><label>Эффект ${select('effect',{none:'Нет',...skies,stars:'Звездопад',sakura:'Сакура',aurora:'Полярное небо'})}</label>
       <label>Рамка ${select('frame',{none:'Нет',...skies,comet:'Комета',halo:'Северное сияние',petals:'Жемчуг'})}</label></div>
       <label class="line">Цвет ${field('color','Цвет','color','value="'+draft.color+'"')}</label>
-      <div class="line">${btn('photo:avatar','Аватар')}${btn('photo:banner','Баннер')}</div>
-      <small>Фото или GIF до 6 МБ. Загруженные изображения доступны по ссылке.</small>
+      <div id="pictures"></div>
+      <small>Место для баннера — вверху, для фона — весь профиль. Фото и GIF до 6 МБ доступны по ссылке.</small>
       <input type=file hidden accept="image/*" id="photoPick">
       ${['name','status','bio'].map((k,i)=>field(k,['Имя','Статус','О себе'][i],'text','maxlength="'+[60,80,500][i]+'" value="'+esc(draft[k])+'"')).join('')}
       ${current?btn('favorite','Закрепить · '+esc(current.title)):''}${btn('unpin','Убрать любимый трек','bare')}
@@ -140,22 +152,48 @@
     el('#photoPick').onchange=e=>attempt(()=>photo(e.target.files[0]));
   }
   function preview(){if(el('#sample')){songList=[];el('#sample').innerHTML=card(draft);
+    el('#pictures').innerHTML=Object.entries(pictureKeys).map(([key,title])=>
+        '<div class="line">'+btn('photo:'+key,(media(draft[key])?'<img alt="" src="'+media(draft[key])+'">':'')+title,'entry')+
+        (media(draft[key])?btn('clearphoto:'+key,'Убрать','bare'):'')+'</div>').join('');
+    
     root.querySelectorAll('.themes button').forEach(b=>b.setAttribute('aria-pressed',b.className===draft.frame&&draft.effect===draft.frame))}}
+  async function preparePicture(file,target){
+    if(file.size>32*1024*1024)throw Error('Фото слишком большое. Выберите файл до 32 МБ.');
+    if(await file.slice(0,4).text()==='GIF8')return file;
+    const image=await createImageBitmap(file).catch(()=>{throw Error('Не удалось открыть фото. Выберите JPEG, PNG, WebP или GIF.')});
+    const scale=Math.min(1,(target==='avatar'?720:1600)/Math.max(image.width,image.height));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(image.width*scale));
+    canvas.height=Math.max(1,Math.round(image.height*scale));
+    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+    image.close();
+    const jpeg=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.88));
+    if(!jpeg)throw Error('Не удалось подготовить фото');
+    return jpeg;
+  }
   async function photo(blob){
     if(!blob)return;
-    const target=pending, owner=draft;
+    const target=pending, owner=draft, revision=epoch;
+    const picker=el('#photoPick');
+    if(picker)picker.value='';
+    const controls=root.querySelectorAll('[data-key^="photo:"],[data-key^="clearphoto:"]');
+    controls.forEach(button=>button.disabled=true);
     const submit=el('form button[type=submit],form button:not([type])');
     if(submit)submit.disabled=true;
     try{
+    note('Подготовка фото…');
+    blob=await preparePicture(blob,target);
+    if(epoch!==revision||draft!==owner)return;
     if(blob.size>6*1024*1024)throw Error('Выберите файл меньше 6 МБ');
     note('Загружаем…');
     const result=await request('/photo',null,blob);
-    if(draft!==owner)return;
+    if(epoch!==revision||draft!==owner)return;
+    if(!media(result.id))throw Error('Сервер не сохранил файл');
     draft[target]=result.id;
     if(target==='cover'&&el('#releaseImage')){
       el('#releaseImage').src=media(result.id);el('#releaseImage').hidden=false;
     }else preview();note('Сохраните изменения');
-    }finally{if(submit)submit.disabled=false}
+    }finally{controls.forEach(button=>button.disabled=false);if(submit)submit.disabled=false}
   }
   function friendList(){
     return contacts.map(p=>`<div>${row(p)}
@@ -178,11 +216,12 @@
   async function person(name){
     if(!session){
       const [artist,tracks]=await Promise.all([request('/artist?id='+name),request('/catalog?artist='+name)]);
-      if(page==='person:'+name)paint(esc(artist.name||name),card(artist)+discography(tracks),'catalog');
+      if(page==='person:'+name){paint(esc(artist.name||name),card(artist)+discography(tracks),'catalog');decorate(artist)}
       return;
     }
     const [people,links]=await Promise.all([request('/people?q='+name),request('/friends')]);
     const p=people.find(u=>u.handle===name), status=links.find(c=>c.handle===name)?.statusLink;
+    if(!p)throw Error('Профиль не найден');
     let html=card(p);
     if(name!==me.handle)html+=status==='friend'?btn('chat:'+name,'Написать','hot'):status==='sent'?'<aside>Заявка отправлена</aside>':btn('add:'+name,status?'Принять заявку':'Добавить в друзья','hot');
     if(p.role==='artist'){
@@ -190,7 +229,8 @@
       html+=discography(tracks);
     }
     if(status)html+=btn('remove:'+name,status==='friend'?'Удалить из друзей':'Отменить заявку','bare');
-    paint('@'+esc(name),html,name===me.handle?'profile':'friends');
+    if(page!=='person:'+name)return;
+    paint('@'+esc(name),html,name===me.handle?'profile':'friends');decorate(p);
   }
   function discography(tracks){
     if(!tracks.length)return '<aside>Здесь появятся релизы артиста</aside>';
@@ -304,6 +344,7 @@
   async function open(key){
     clearInterval(timer);sendChat=null;songList=[];page=key;
     const id=++epoch;
+    if(native&&['profile','edit','login','register'].includes(key))return send('profile');
     await attempt(async()=>{
       paint('Echo','<aside>Загрузка…</aside>');
       if(key==='catalog'){
@@ -380,6 +421,9 @@
       }
     },e.submitter);
   };
+  root.addEventListener('error',event=>{
+    if(event.target.matches?.('.face img'))event.target.hidden=true;
+  },true);
   let transfer;
   root.onclick=e=>{
     const button=e.target.closest('[data-key]');
@@ -400,6 +444,9 @@
           for(const [key,value] of Object.entries({effect:a,frame:a,color:colors[a]})){
             draft[key]=value;el('[name='+key+']').value=value;
           }
+          return preview();
+        case 'clearphoto':
+          if(Object.hasOwn(pictureKeys,a))delete draft[a];
           return preview();
         case 'photo':
           pending=a;

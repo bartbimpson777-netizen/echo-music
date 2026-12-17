@@ -607,7 +607,7 @@ const VIEWS = ['player', 'list', 'grid', 'wave', 'search', 'settings', 'sources'
 function showView(v) { document.body.classList.remove('quiet'); if(S.view==='friends' && v!=='friends')window.echoHub?.close(); VIEWS.forEach((n) => { $('#v-' + n).hidden = n !== v; }); S.view = v; renderTabs(); syncTransport(); if (v === 'player') lyricLoop(); }
 function renderTabs() {
   for (const b of document.querySelectorAll('.tab')) {
-    b.classList.toggle('active', b.id === 'friendsTab' ? S.view === 'friends' :
+    b.classList.toggle('active', b.id === 'friendsTab' ? S.view === 'friends' && S.section!=='profile' :
       b.dataset.tab === 'media' ? S.view === 'wave' : ['sources','list','grid'].includes(S.view));
   }
 }

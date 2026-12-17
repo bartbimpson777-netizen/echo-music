@@ -135,3 +135,45 @@
 @keyframes drizzle{0%{opacity:0;transform:translate(0,0) rotate(42deg)}45%{opacity:.9}100%{opacity:0;transform:translate(-38px,440px) rotate(42deg)}}
 .still #echoHub *, .still #echoHub *:before,.still #echoHub *:after {animation:none!important}
 @media(prefers-reduced-motion:reduce){#echoHub *{transition:none!important}}
+
+/* The profile occupies the app pane. The decoration cannot capture taps or scrolling. */
+#echoHub .polar{--scene:url("sky3.jpg")}
+#echoHub .blossom{--scene:url("sky4.jpg")}
+#echoHub .vinyl{--scene:url("sky5.jpg")}
+#echoHub.profilePage{max-width:1120px;min-height:100%;isolation:isolate;position:relative}
+#echoHub.profilePage::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:linear-gradient(#11111559,#101014ad),var(--wall,none) center/cover;border-radius:20px}
+#echoHub.profilePage>section{position:relative;min-height:70vh}
+#echoHub .profileLayout,#echoHub .profileActions,#echoHub #pictures{display:grid;gap:12px;min-width:0;align-content:start}
+#echoHub .profileActions small{padding-left:12px}
+#echoHub .profileActions button:not(.hot,.bare){background:#1b1b1fed;text-align:left;padding-inline:20px}
+#echoHub .profileActions button:not(.hot,.bare):hover{background:#29292f}
+#echoHub .profileActions details{padding:8px 16px}
+#echoHub #pictures img{width:36px;height:36px;object-fit:cover;border-radius:8px}
+#echoHub [data-key="photo:avatar"] img{border-radius:50%}
+#echoHub .person{background:linear-gradient(#15151955,#141416c9),var(--paper,var(--scene,none)) 70% center/cover,#131315}
+#echoHub .custom .artScene{display:none}
+#echoHub .person .face{margin:0 12px 24px}
+#echoHub .person .face img[hidden]{display:none}
+#echoHub .person :is(aside,small){color:#d3d1d6}
+#echoHub .face .jewel{inset:-10%;width:120%;height:120%;overflow:visible}
+#echoHub .face.polar .jewel{color:#74f6d4;stroke-width:4}
+#echoHub .face.vinyl .jewel{color:#ffb767}
+#echoHub .face.blossom .jewel{color:#ffb2ca}
+#echoHub .nameplate:has(.face){padding:20px;gap:20px}
+#echoHub .face.comet:before,#echoHub .face.petals:before{inset:-10%;display:flex;justify-content:center;line-height:1;font-size:16px}
+#echoHub .fx{z-index:2;container-type:size}
+#echoHub .fx i{animation-name:echoFall!important;opacity:0}
+#echoHub .fx:is(.polar,.vinyl,.blossom) i{font-size:10px!important}
+#echoHub .fx.blossom i{background:#ffbed6;width:6px;height:12px;border-radius:80% 10%}
+#echoHub .fx.polar:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 94% 60%,#42edc733,transparent 58%),radial-gradient(ellipse at 5% 90%,#8a67ff30,transparent 48%);animation:echoCurtain 8s linear infinite alternate}
+#echoHub .fx.vinyl:before{content:"";position:absolute;top:32%;right:-35%;width:72%;aspect-ratio:1;border-radius:100%;background:repeating-radial-gradient(transparent 0 11px,#ffac593d 12px 13px);mask-image:conic-gradient(transparent,#000,transparent,#000,transparent);animation:ringSpin 28s linear infinite}
+#echoHub .fx:is(.polar,.tide,.vinyl) i{animation-direction:reverse;animation-duration:12s}
+#echoHub .fx.tide i:nth-child(even){font-size:0!important;border:1px solid #8ce2ff;border-radius:50%;width:10px;height:10px}
+@keyframes echoFall{0%{opacity:0;transform:translate(0,0)}34%{opacity:.55}78%{opacity:.3}100%{opacity:0;transform:translate(-28px,116cqh) rotate(305deg)}}
+@keyframes echoCurtain{to{transform:translateX(-22%) scale(1.35)}}
+@media(min-width:920px){
+  #echoHub .profileLayout{grid-template-columns:minmax(0,1.35fr) minmax(260px,1fr);align-items:start;gap:28px}
+  #echoHub .profileLayout .person .banner,#echoHub .profileLayout .artScene{height:clamp(190px,19vw,300px)}
+}
+@media(max-width:540px){#echoHub .themes button{font-size:12px}#echoHub .themes i{height:58px}}
+@media(prefers-reduced-motion:reduce){#echoHub *,#echoHub *::before,#echoHub *::after{animation:none!important}}

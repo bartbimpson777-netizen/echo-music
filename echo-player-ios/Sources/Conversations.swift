@@ -13,7 +13,7 @@ private struct FriendPlate:View {
             Image(systemName:"chevron.right").font(.footnote.bold()).frame(width:28,height:28).background(.black.opacity(0.6),in:Circle())
         }.padding(.horizontal,16).frame(minHeight:76).background{
             if let theme=Atmosphere(rawValue:user.effect ?? "") {
-                SkyLayer(theme:theme,compact:true).mask(LinearGradient(colors:[.clear,.clear,.black],startPoint:.leading,endPoint:.trailing))
+                SkyLayer(theme:theme).mask(LinearGradient(colors:[.clear,.clear,.black],startPoint:.leading,endPoint:.trailing))
             }
         }.background(Color(white:0.085)).clipShape(RoundedRectangle(cornerRadius:16))
     }
@@ -115,7 +115,7 @@ private struct FriendPage:View {
                 }
                 if !error.isEmpty {Text(error)}
             }.padding().disabled(busy)
-        }.navigationTitle("@"+user.handle).navigationBarTitleDisplayMode(.inline)
+        }.profileDecor(user).navigationTitle("@"+user.handle).navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("Подтвердите действие",isPresented:$remove){
                 Button(link=="friend" ? "Удалить из друзей":"Отменить заявку",role:.destructive){change(true)}
             }.miniPlayerInset()

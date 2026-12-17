@@ -110,9 +110,12 @@ struct Hub: View {
     @State private var title = ""
     @State private var input = ""
     @State private var active = true
+    @Environment(\.dismiss) private var dismiss
     var body: some View {
         Group {
-            if active {
+            if c.token.isEmpty {
+                AccountForm()
+            } else if active {
                 EchoBrowser { action,payload,view in
                     handle(action,payload,view)
                 }
@@ -149,6 +152,7 @@ struct Hub: View {
         case "ready":
             web = view
             view.callAsyncJavaScript("echoHub.open(route,token,song,share)",arguments:["route":route,"token":c.token,"song":playable,"share":c.sharing],in:nil,in:.page,completionHandler:nil)
+        case "profile": p.tab=4;dismiss()
         case "session": p.switchAccount(s); c.save(s)
         case "sharing": c.sharing = value as? Bool ?? false
         case "avatar": c.avatar = s

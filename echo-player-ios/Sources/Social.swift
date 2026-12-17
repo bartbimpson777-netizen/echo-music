@@ -16,6 +16,7 @@ struct EchoPerson:Identifiable,Codable {
     var bio:String?
     var avatar:String?
     var banner:String?
+    var wallpaper:String?
     var frame:String?
     var effect:String?
     var color:String?
@@ -34,7 +35,12 @@ extension Community {
         let session=token
         var request=URLRequest(url:URL(string:EchoSong.base+path)!,timeoutInterval:18)
         if !session.isEmpty {request.setValue(session,forHTTPHeaderField:"X-Echo-Session")}
-        if let body {request.httpMethod="POST";request.httpBody=body}
+        if let body {
+            request.httpMethod="POST"
+            request.httpBody=body
+            request.setValue(path=="/photo" ? "application/octet-stream":"application/json",forHTTPHeaderField:"Content-Type")
+            if path=="/photo" {request.timeoutInterval=65}
+        }
         let (data,response)=try await URLSession.shared.data(for:request)
         try Task.checkCancellation()
         guard session==token else {throw CancellationError()}
@@ -96,7 +102,7 @@ struct SocialRoot:View {
                 Button("Выйти из аккаунта",role:.destructive){confirm=true}.frame(minHeight:44).foregroundColor(.red)
                 if !error.isEmpty { Text(error).foregroundStyle(.secondary) }
             }.buttonStyle(.plain).padding(.horizontal,16).padding(.bottom,18).frame(maxWidth:720)
-        }.refreshable{await load()}.navigationTitle("Профиль").navigationBarTitleDisplayMode(.inline)
+        }.profileDecor(user).refreshable{await load()}.navigationTitle("Профиль").navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("Выйти из Echo?",isPresented:$confirm,titleVisibility:.visible){
                 Button("Выйти",role:.destructive){
                     Task {
@@ -126,7 +132,7 @@ struct SocialRoot:View {
     }
 }
 
-private struct AccountForm:View {
+struct AccountForm:View {
     enum Step {case login,signup,recovery}
     @EnvironmentObject var c:Community
     @EnvironmentObject var p:Player
@@ -316,7 +322,7 @@ struct EchoArtist:View {
                     }
                 } else {Text(error).foregroundStyle(.secondary)}
             }.padding(.horizontal)
-        }.navigationTitle("Артист").navigationBarTitleDisplayMode(.inline)
+        }.profileDecor(user).navigationTitle("Артист").navigationBarTitleDisplayMode(.inline)
             .task {
                 do {
                     struct Release:Decodable {var id:String;var title:String;var played:Int;var cover:String?;var clip:String?}
@@ -345,5 +351,56 @@ struct ArtistByHandle:View {
             do {user=try await c.read("/artist?id="+urlEncode(handle)) as EchoPerson}
             catch {self.error=error.localizedDescription}
         }
+    }
+}
+
+// Keep artist navigation in the same NavigationStack as the music library.
+struct EchoCatalog:View {
+    @EnvironmentObject private var player:Player
+    @EnvironmentObject private var c:Community
+    @State private var tracks=[Track]()
+    @State private var query=""
+    @State private var message=""
+    @State private var loading=true
+    private var filtered:[Track] {
+        let q=query.trimmingCharacters(in:.whitespacesAndNewlines)
+        return q.isEmpty ? tracks:tracks.filter{ ($0.title+" @"+$0.artist).localizedCaseInsensitiveContains(q) }
+    }
+    var body:some View {
+        let list=filtered
+        ScrollView {
+            LazyVStack(alignment:.leading,spacing:14) {
+                if loading {ProgressView().frame(maxWidth:.infinity)}
+                else if list.isEmpty {Text(message.isEmpty ? "Нет совпадений":message).foregroundStyle(.secondary)}
+                ForEach(list){ track in
+                    HStack(spacing:12){
+                        Button {player.setQueue(list,start:list.firstIndex(of:track) ?? 0)}label:{
+                            CoverView(url:track.cover,size:58)
+                        }.accessibilityLabel("Слушать "+track.title)
+                        VStack(alignment:.leading,spacing:4){
+                            Button(track.title){player.setQueue(list,start:list.firstIndex(of:track) ?? 0)}
+                                .font(.headline).lineLimit(1)
+                            NavigationLink { ArtistByHandle(handle:track.artist) }label:{
+                                HStack {Text("@"+track.artist);Image(systemName:"chevron.right").font(.caption)}
+                            }.foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                }
+            }.buttonStyle(.plain).padding(.horizontal)
+        }.searchable(text:$query,prompt:"Трек или артист")
+            .navigationTitle("Релизы Echo").navigationBarTitleDisplayMode(.inline)
+            .task{await load()}.refreshable{await load()}.miniPlayerInset()
+    }
+    private func load() async {
+        struct Item:Decodable {var id:String;var title:String;var artist:String;var cover:String?;var clip:String?}
+        defer {loading=false}
+        do {
+            let items:[Item]=try await c.read("/catalog")
+            tracks=items.filter{EchoSong.audioURL($0.id) != nil}.map{ item in
+                Track(id:item.id,title:item.title,artist:item.artist,album:"Echo",cover:item.cover.map{EchoSong.base+"/media/"+$0},duration:0,available:true,clip:item.clip)
+            }
+            message=tracks.isEmpty ? "Пока нет релизов":""
+        }catch{message=error.localizedDescription}
     }
 }

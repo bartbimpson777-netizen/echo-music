@@ -140,6 +140,14 @@
     if(!res.ok)throw Error(result.error||'Ошибка Echo');
     return result;
   }
+  loaded.then(async()=>{
+    const initial=token;
+    if(!initial)return;
+    try{
+      const info=await call('/me');
+      if(initial===token)window.echoCommand('avatar',info.avatar);
+    }catch{/* Offline startup keeps the local library available. */}
+  });
   async function presence(clear=false){
     await loaded;
     if(token&&(sharing||clear))call('/presence',{song:sharing&&!audio.paused?track():null}).catch(()=>{});
@@ -154,7 +162,7 @@
   });
   const hub=async page=>{
     await loaded;
-    S.section='friends';S.navTok++;
+    S.section=page==='profile'||page.startsWith('person:')?'profile':'friends';S.navTok++;
     showView('friends');
     echoHub.close();
     echoHub.open(page,token,track(),sharing);

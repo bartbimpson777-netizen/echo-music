@@ -27,7 +27,7 @@ struct HomeCollections: View {
                 MyMixes()
             } label: { CollectionCover(title:"Плейлисты",index:1) }
             NavigationLink { ServicesView() } label: { CollectionCover(title:"Сервисы",index:2) }
-            NavigationLink { Hub("catalog") } label: { CollectionCover(title:"Релизы Echo",index:3) }
+            NavigationLink { EchoCatalog() } label: { CollectionCover(title:"Релизы Echo",index:3) }
         }
     }
 }

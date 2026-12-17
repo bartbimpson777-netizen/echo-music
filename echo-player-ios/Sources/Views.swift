@@ -582,7 +582,7 @@ struct LibraryView: View {
                 Section("Моя музыка") {
                     NavigationLink { DownloadsScreen() } label: { Label("Загрузки",systemImage:"arrow.down.circle") }
                     NavigationLink { MyMixes() } label: { Label("Мои плейлисты",systemImage:"square.grid.2x2") }
-                    NavigationLink { Hub("catalog") } label: { Label("Релизы Echo",systemImage:"music.note") }
+                    NavigationLink { EchoCatalog() } label: { Label("Релизы Echo",systemImage:"music.note") }
                     NavigationLink { ServicesView() } label: { Label("Сервисы", systemImage: "headphones") }
                     Button {p.tab=5} label: { Label("Люди в Echo",systemImage:"person.2") }
                     NavigationLink { TrackListView(title: "История") { .tracks(p.history) } }

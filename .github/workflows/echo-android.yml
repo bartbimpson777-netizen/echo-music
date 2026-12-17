@@ -1,0 +1,47 @@
+name: Echo Android
+on:
+  workflow_dispatch:
+    inputs:
+      sha256:
+        description: SHA-256 of candidate APK (leave empty to build from source)
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build or verify signed release
+        env:
+          SHA: ${{ inputs.sha256 }}
+        run: |
+          if [ -z "$SHA" ]; then
+            echo-player-android/build.sh
+            cp echo-player-android/build/Echo.apk Echo.apk
+          else
+            [[ "$SHA" =~ ^[0-9a-f]{64}$ ]]
+            curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/echo-player-android-latest/Echo.apk" -o Echo.apk
+            echo "$SHA  Echo.apk" | sha256sum -c
+          fi
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Echo.apk
+      - name: Enable hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash echo-player-android/check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-checks
+          path: checks/

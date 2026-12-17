@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://echo-music-bart.roamingchime16.chatgpt.site https://avatars.mds.yandex.net https://avatars.yandex.net; connect-src https://echo-music-bart.roamingchime16.chatgpt.site https://lrclib.net https://api.lyrics.ovh; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<title>Echo</title>
+<link rel="stylesheet" href="hub/hub.css"><link rel="stylesheet" href="phone.css">
+</head><body>
+<main id="pages">
+<section id="home">
+<header class="brand"><img src="mark.png" alt="">Echo<button id="account" aria-label="Профиль"></button></header>
+<h2>Для вас</h2><div class="rail" id="picks"></div>
+<div class="hero"><small id="mood">Моя подборка</small><h1>Орбита</h1><div class="controls"><button data-act="prev"></button><button id="orbit" class="major" aria-label="Слушать Орбиту"></button><button data-act="next"></button></div></div>
+<div id="shortcuts"><button data-page="likes">Избранное</button><button data-page="mixes">Плейлисты</button><button data-page="saved">Загрузки</button><button data-page="catalog">Релизы Echo</button></div>
+</section>
+<section id="browse" hidden><div class="title"><button id="back"></button><h1></h1></div><div id="actions"></div><div id="results"></div></section>
+<div id="echoHub" hidden></div>
+</main>
+<footer>
+<div id="mini" hidden><button id="now"><img alt=""><span></span></button><button data-act="toggle"></button><button data-act="next"></button><i></i></div>
+<nav><button data-page="home">Главная</button><button data-page="search">Поиск</button><button data-page="library">Музыка</button><button data-page="friends">Друзья</button><button data-page="profile">Профиль</button></nav>
+</footer>
+<section id="full" hidden>
+<header><button id="collapse"></button><b id="source"></b><button id="options"></button></header>
+<div id="art"><img alt=""><div id="lyrics" hidden></div></div>
+<div id="caption"><div></div><button id="like"></button></div>
+<input id="seek" type="range" min="0" max="1" value="0" aria-label="Позиция">
+<div id="time"><span>0:00</span><span>0:00</span></div>
+<div class="controls"><button id="shuffle"></button><button data-act="prev"></button><button class="major" data-act="toggle"></button><button data-act="next"></button><button data-act="repeat"></button></div>
+<div class="tools"><button id="words">Текст</button><button id="add">В плейлист</button><button id="queue">Очередь</button></div>
+</section>
+<dialog id="sheet"></dialog><div id="toast" role="status" hidden></div>
+<script src="hub/hub.js"></script><script src="song-info.js"></script><script src="phone.js"></script>
+</body></html>

@@ -7,10 +7,13 @@
 <title>Echo Player</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="hub/hub.css">
+<link rel="stylesheet" href="desktop.css">
 </head>
 <body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></symbol>
+  <symbol id="i-friends" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21C2 13 16 13 16 21M16 4C21 4 21 12 16 12M18 15Q23 16 23 21"/></symbol>
   <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
   <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12v0M7 8v8M12 4v16M17 8v8M21 12v0"/></symbol>
   <symbol id="i-queue" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
@@ -39,25 +42,31 @@
 
 <div id="bg"><video id="trackVideo" muted loop playsinline disablepictureinpicture preload="none" hidden></video><img id="wall" hidden alt=""></div>
 
+<div id="titlebar" aria-hidden="true"></div>
 <header id="top">
-  <nav class="tabs">
-    <strong class="brand"><img src="brand.png" width="38" height="38" alt="">Echo</strong>
-    <button class="tab active" data-tab="media">Главная</button>
-    <button id="friendsTab" class="tab">Друзья</button>
-    <button id="connect" class="tab" data-tab="library">Библиотека</button>
+  <strong class="brand"><img src="brand.png" width="38" height="38" alt="">Echo</strong>
+  <nav class="tabs" aria-label="Основное">
+    <button class="tab active" data-tab="media" data-route="wave"><svg class="ic"><use href="#i-home"/></svg>Главная</button>
+    <button id="btnSearch" class="tab" data-route="search" title="Поиск (Ctrl+F)"><svg class="ic"><use href="#i-search"/></svg>Поиск</button>
+    <button id="connect" class="tab" data-tab="library" data-route="sources"><svg class="ic"><use href="#i-music"/></svg>Музыка</button>
+    <button id="friendsTab" class="tab" data-route="friends"><svg class="ic"><use href="#i-friends"/></svg>Друзья</button>
   </nav>
-  <div class="top-right">
-
-    <button id="btnSearch" class="plain" title="Поиск (Ctrl+F)"><svg class="ic"><use href="#i-search"/></svg></button>
-    <button id="avatar" class="avatar" title="Аккаунт"><svg class="ic"><use href="#i-user"/></svg></button>
+  <nav id="collection" aria-label="Библиотека">
+    <h4>Библиотека</h4>
+    <button class="tab" data-route="favorites"><svg class="ic"><use href="#i-heart"/></svg>Избранное</button>
+    <button class="tab" data-route="playlists"><svg class="ic"><use href="#i-queue"/></svg>Плейлисты</button>
+    <button class="tab" data-route="downloads"><svg class="ic"><use href="#i-download"/></svg>Загрузки</button>
+    <button class="tab" data-route="local"><svg class="ic"><use href="#i-folder"/></svg>Мои файлы</button>
+    <button class="tab" data-route="history"><svg class="ic"><use href="#i-history"/></svg>История</button>
+  </nav>
+  <div class="footNav">
+    <button class="tab" data-route="settings"><svg class="ic"><use href="#i-gear"/></svg>Настройки</button>
+    <button class="tab" id="avatar" data-route="profile"><span id="avatarPhoto"><svg class="ic"><use href="#i-user"/></svg></span><span id="accountLabel">Профиль</span></button>
   </div>
 </header>
-
-
-
 <main id="content">
   <!-- Плеер -->
-  <section id="v-player" class="view">
+  <section id="v-player" class="view" hidden>
     <button id="collapse" aria-label="Свернуть плеер">⌄</button>
     <div class="now">
       <div class="cover glass"><img id="cover" alt=""><div id="coverPh"><svg class="ic"><use href="#i-music"/></svg></div></div>
@@ -90,7 +99,7 @@
     <div class="extras">
       <button class="pill" id="openQueue">Очередь</button>
       <button id="lyricsToggle" class="pill glass" title="Поиск по названию, альбому и исполнителю в LRCLIB">Текст</button>
-      <button class="pill" id="focusMode" aria-label="Скрыть управление" title="Скрыть управление">⛶</button><button class="pill" id="speedMode">1×</button><button class="pill" id="more" title="Настройки">Настройки</button>
+      <button class="pill" id="focusMode" aria-label="Скрыть управление" title="Скрыть управление">⛶</button><button class="pill" id="speedMode">1×</button><button class="pill" id="more" title="Действия с треком">Ещё</button>
     </div>
     <section id="lyricsPanel" hidden>
       <div id="lyricTools">
@@ -125,7 +134,7 @@
 
   <!-- Орбита -->
   <section id="v-wave" class="view" hidden>
-    <h3 class="pickTitle">Для вас</h3>
+    <div class="homeHeading"><h3 class="pickTitle">Для вас</h3><div id="scrollPicks" hidden><button aria-label="Предыдущие рекомендации">‹</button><button aria-label="Ещё рекомендации">›</button></div></div>
     <div id="picks"></div>
     <div id="waveHero">
       <svg viewBox="0 0 640 320" aria-hidden="true" class="orbitArt">
@@ -141,7 +150,7 @@
     <div id="shelf">
       <button data-section="favorites"><svg class="ic"><use href="#i-heart"/></svg><span>Избранное</span></button>
       <button data-section="playlists"><svg class="ic"><use href="#i-queue"/></svg><span>Плейлисты</span></button>
-      <button data-section="local"><svg class="ic"><use href="#i-music"/></svg><span>Мои файлы</span></button>
+      <button data-section="downloads"><svg class="ic"><use href="#i-download"/></svg><span>Загрузки</span></button>
       <button id="people"><svg class="ic"><use href="#i-wave"/></svg><span>Релизы Echo</span></button>
     </div>
 
@@ -159,8 +168,8 @@
   <!-- Настройки -->
   <section id="v-settings" class="view" hidden></section>
   <section class="view" id="v-sources" hidden>
-    <nav id="nav" class="nav"></nav>
-    <h3>Моя музыка </h3>
+    <nav id="nav" class="nav" hidden></nav>
+    <h3>Моя музыка</h3><div id="libraryTiles"></div>
     <div class="sources">
       <div>
         <div class="panel glass"><h4>Плейлисты</h4><button id="createMix" class="pill">＋ Создать</button><div id="mixes"></div><button class="pill" id="allMixes">Все плейлисты</button></div>
@@ -187,12 +196,16 @@
 </main>
 <div id="mini" hidden>
   <button id="miniTrack"></button>
+  <button id="miniLike" aria-label="Избранное"></button>
   <button id="miniPrev" title="Назад"><svg class="ic"><use href="#i-prev"/></svg></button>
   <button id="miniPlay" title="Пауза / Играть"></button>
   <button id="miniNext" title="Далее"><svg class="ic"><use href="#i-next"/></svg></button>
+  <button id="miniQueue" title="Очередь"><svg class="ic"><use href="#i-queue"/></svg></button>
+  <button id="miniMute" title="Звук"></button>
+  <input id="miniVolume" type="range" min="0" max="1" step="0.01" aria-label="Громкость">
 </div>
 
-<div id="toast"></div>
+<div id="toast" role="status"></div>
 <div id="menu" class="menu glass" hidden>
   <button id="look">Оформление</button>
   <button id="downloadTrack" hidden>Скачать</button>

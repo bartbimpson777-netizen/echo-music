@@ -175,8 +175,8 @@
           token=value;sharing=false;save('echo.broadcast',false);
           await api.echoSession?.(value);await readDownloads();break;
         case 'avatar':
-          $('#avatar').style.background=value?'center / cover url('+host+'/media/'+value+')':'';
-          $('#avatar').innerHTML=value?'':ic('user');break;
+          $('#avatarPhoto').style.background=value?'center / cover url('+host+'/media/'+value+')':'';
+          $('#avatarPhoto').innerHTML=value?'':ic('user');break;
         case 'sharing':sharing=value;save('echo.broadcast',value);presence(true);break;
         case 'play':
           if(/^echo:[a-f0-9]{64}$/.test(value.id)){
@@ -213,8 +213,8 @@
       toast('Трек закреплён в профиле');
     }catch(error){toast(errMsg(error))}
   };
-  $('#orbitBack').onclick=prev;
-  $('#orbitNext').onclick=()=>next(false);
+  $('#orbitBack').onclick=()=>cur()?prev():startDefault();
+  $('#orbitNext').onclick=()=>cur()?next(false):startDefault();
   let rate=1;
   $('#speedMode').onclick=()=>{
     const steps=[1,1.25,1.5,2,.75];

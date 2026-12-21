@@ -2,6 +2,10 @@ name: Echo Android
 on:
   workflow_dispatch:
     inputs:
+      package_commit:
+        description: Signed package commit (leave empty to build from source)
+        required: false
+        type: string
       sha256:
         description: SHA-256 of candidate APK (leave empty to build from source)
         required: false
@@ -17,16 +21,22 @@ jobs:
       - name: Build or verify signed release
         env:
           SHA: ${{ inputs.sha256 }}
+          PACKAGE: ${{ inputs.package_commit }}
         run: |
-          if [ -z "$SHA" ]; then
+          if [ -z "$PACKAGE" ]; then
             echo-player-android/build.sh
             cp echo-player-android/build/Echo.apk Echo.apk
           else
             [[ "$SHA" =~ ^[0-9a-f]{64}$ ]]
-            curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/echo-player-android-latest/Echo.apk" -o Echo.apk
+            [[ "$PACKAGE" =~ ^[0-9a-f]{40}$ ]]
+            git fetch --depth=1 origin "$PACKAGE"
+            git show "$PACKAGE:Echo.apk" > Echo.apk
             echo "$SHA  Echo.apk" | sha256sum -c
           fi
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Echo.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs Echo.apk | tee signer.txt
+          if [ -n "$PACKAGE" ]; then
+            grep -Fx "Signer #1 certificate SHA-256 digest: 488ea0fa37ea7df4d4ab8f2bc0e1f1905cc16468398356b8c2fbbba546a57f39" signer.txt
+          fi
       - name: Enable hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -45,3 +55,31 @@ jobs:
         with:
           name: Android-checks
           path: checks/
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.package_commit != ''
+        with:
+          name: Verified-APK
+          path: Echo.apk
+  publish:
+    needs: emulator
+    if: inputs.package_commit != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Verified-APK
+      - name: Publish tested build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ inputs.sha256 }}
+        run: |
+          echo "$SHA  Echo.apk" | sha256sum -c
+          if gh release view echo-player-android-latest >/dev/null 2>&1; then
+            gh release upload echo-player-android-latest Echo.apk --clobber
+          else
+            gh release create echo-player-android-latest Echo.apk --target "$GITHUB_SHA" --prerelease --title "Echo Player для Android" --notes "Для Android 8.0 и новее. Тестовая сборка. Авторизация Яндекс Музыки экспериментальная."
+          fi

@@ -21,10 +21,10 @@ adb exec-out screencap -p > checks/player.png
 adb shell input keyevent KEYCODE_SLEEP
 sleep 24
 adb shell dumpsys media_session >checks/background.txt
-adb shell input keyevent KEYCODE_MEDIA_PAUSE
+adb shell cmd media_session dispatch pause
 sleep 2
 adb shell dumpsys media_session >checks/paused.txt
-adb shell input keyevent KEYCODE_MEDIA_PLAY
+adb shell cmd media_session dispatch play
 sleep 4
 adb shell dumpsys media_session >checks/resumed.txt
 adb shell pidof local.echoplayer.android

@@ -1,6 +1,6 @@
 <p align="center"><img src="website/mark.png" width="84" height="84" alt=""></p>
 <h1 align="center">Echo Player</h1>
-<p align="center">Музыкальный плеер для iPhone, iPad, Windows и Linux</p>
+<p align="center">Музыкальный плеер для iPhone, iPad, Android, Windows и Linux</p>
 <p align="center">
   <a href="https://echo-music-bart.roamingchime16.chatgpt.site">Послушать демо</a> ·
   <a href="#install">Скачать</a> ·
@@ -20,10 +20,13 @@
 | Платформа | Файл | Установка |
 | --- | --- | --- |
 | iOS и iPadOS 16+ | [EchoPlayer.ipa](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-ios-latest/EchoPlayer.ipa) | Последняя готовая сборка без подписи. Подпишите через AltStore или Sideloadly своим Apple ID. |
-| Windows 0.10.0 | [Установщик EXE](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player.Setup.0.10.0.exe) | Запустите установщик и следуйте подсказкам. |
-| Linux 0.10.0 | [AppImage](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player-0.10.0.AppImage) | Разрешите запуск файла как программы в свойствах. |
+| Android 8.0+ | [Echo.apk](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-android-latest/Echo.apk) | Тестовая сборка. Скачайте APK и откройте его на телефоне. |
+| Windows 0.11.0 | [Установщик EXE](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player.Setup.0.11.0.exe) | Запустите установщик и следуйте подсказкам. |
+| Linux 0.11.0 | [AppImage](https://github.com/bartbimpson777-netizen/echo-music/releases/download/echo-player-latest/Echo.Player-0.11.0.AppImage) | Разрешите запуск файла как программы в свойствах. |
 
 [Все сборки на GitHub](https://github.com/bartbimpson777-netizen/echo-music/releases) · [Сообщить об ошибке](https://github.com/bartbimpson777-netizen/echo-music/issues)
+
+![Окно Echo для компьютера с боковым меню и мини-плеером](docs/desktop.jpg)
 
 <a id="features"></a>
 ## Как слушать

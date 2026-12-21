@@ -8,7 +8,7 @@ const get=(path,options={})=>worker.fetch(new Request('https://echo.test'+path,o
 test('all public assets, byte seeking and links to published binaries',async()=>{
   const html=await (await get('/')).text()
   assert.match(html,/<h1>Echo Player<\/h1>/)
-  assert.equal(html.match(/releases\/download\//g).length,3)
+  assert.equal(html.match(/releases\/download\//g).length,4)
   for(const name of ['echo.jpg','mark.png','cover0.jpg','cover1.jpg','home.jpg','artist.jpg','poster.jpg','demo0.mp3','demo1.mp3','demo2.mp3']){
     const expected=await readFile(new URL('../website/'+name,import.meta.url))
     const res=await get('/'+name)

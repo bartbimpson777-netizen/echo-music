@@ -29,7 +29,7 @@ function siteAsset(path,request){
   }
   if(path.startsWith('/listen/')){
     headers['cache-control']='no-cache'
-    headers['content-security-policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://lrclib.net https://api.lyrics.ovh; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+    headers['content-security-policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://lrclib.net https://api.lyrics.ovh; frame-src https://music.yandex.ru; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
   }
   if(range){
     start=Number(range[1])

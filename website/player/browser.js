@@ -12,7 +12,7 @@
   $('.homeHeading').append(localButton);
   $('#q').placeholder='Трек или исполнитель';
   $('#smart').title='Подбирать похожие песни в библиотеке';
-  $('#ymLogin').closest('.panel').hidden=true;
+  $('#ymLogin').closest('.panel').hidden=false;
   $('#myFiles').innerHTML=ic('history')+'История';
   $('#myFiles').onclick=e=>{e.stopPropagation();go('history')};
   $('#providers').textContent='Музыкальные сервисы';

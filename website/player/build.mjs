@@ -18,8 +18,9 @@ export async function playerFiles(){
     'transfer.js','ranker.js','discovery.js','song-info.js','app.js','studio.js','video.js']
   for(let i=0;i<6;i++)shared.push('hub/mix'+i+'.jpg','hub/sky'+i+'.jpg')
   for(const name of shared)put(name,await readFile(resolve(renderer,name)))
-  for(const name of ['bridge.js','browser.js','browser.css','echo.webmanifest'])put(name,await readFile(resolve(here,name)))
+  for(const name of ['bridge.js','browser.js','browser.css','echo.webmanifest','yandex.js'])put(name,await readFile(resolve(here,name)))
   const html=(await readFile(resolve(renderer,'index.html'),'utf8'))
+    .replace("connect-src 'self' file: https:;","connect-src 'self' file: https:; frame-src https://music.yandex.ru;")
     .replace('initial-scale=1','initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content')
     .replace('</head>',`<meta name="theme-color" content="#09090b">
 <link rel="manifest" href="echo.webmanifest">
@@ -28,7 +29,8 @@ export async function playerFiles(){
 <link rel="stylesheet" href="browser.css">
 </head>`)
     .replace('<script src="transfer.js">','<script src="bridge.js"></script>\n<script src="transfer.js">')
-    .replace('</body>','<script src="browser.js"></script>\n</body>')
+    .replace('</main>',(await readFile(resolve(here,'yandex.html'),'utf8'))+'\n</main>')
+    .replace('</body>','<script src="browser.js"></script>\n<script src="yandex.js"></script>\n</body>')
   put('index.html',html)
   const sw=await readFile(resolve(here,'worker.js'),'utf8')
   const shell=Object.keys(files).filter(p=>!p.includes('/sky')).concat(['/listen/','/demo0.mp3','/demo1.mp3','/demo2.mp3'])

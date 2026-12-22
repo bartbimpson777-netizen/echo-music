@@ -1,0 +1,36 @@
+  <section id="v-yandex" class="view" aria-labelledby="ymHeading" hidden>
+    <div class="ym-page">
+      <button id="ymBack" class="pill glass" type="button">‹ Музыка</button>
+      <header class="ym-heading">
+        <span class="ym-mark" aria-hidden="true"><svg class="ic"><use href="#i-music"/></svg></span>
+        <div>
+          <h3 id="ymHeading" tabindex="-1">Яндекс Музыка</h3>
+          <p>Официальный плеер в Echo</p>
+        </div>
+      </header>
+      <form id="ymForm" class="ym-panel" novalidate>
+        <label for="ymInput">Трек, исполнитель или ссылка</label>
+        <div class="ym-form-row">
+          <input id="ymInput" name="music" type="text" autocomplete="off" spellcheck="false"
+            placeholder="Название песни или ссылка" aria-describedby="ymHelp ymError">
+          <button type="submit" class="ym-primary">Открыть</button>
+        </div>
+        <p id="ymHelp">Вставьте ссылку на музыку или код плеера из меню «Поделиться». Поиск по названию откроется в Яндексе.</p>
+        <p id="ymError" class="ym-error" role="alert"></p>
+        <div class="ym-quick">
+          <a href="https://music.yandex.ru/chart" target="_blank" rel="noopener noreferrer">Чарт</a>
+          <a href="https://music.yandex.ru/collection" target="_blank" rel="noopener noreferrer">Моя коллекция</a>
+        </div>
+      </form>
+      <section id="ymResult" class="ym-panel ym-result" aria-label="Воспроизведение Яндекс Музыки" hidden>
+        <div class="ym-result-head">
+          <h4 id="ymResultTitle">Плеер Яндекса</h4>
+          <button id="ymClose" class="pill glass" type="button">Закрыть</button>
+        </div>
+        <p id="ymStatus" role="status"></p>
+        <div id="ymFrame"></div>
+        <a id="ymExternal" class="ym-link" href="https://music.yandex.ru/" target="_blank" rel="noopener noreferrer">Открыть в Яндекс Музыке</a>
+      </section>
+      <p class="ym-note">Яндекс управляет воспроизведением, авторизацией и доступностью полных записей. Если виджет не откроется или предложит только фрагмент, откройте музыку в Яндексе и войдите в свой аккаунт. Echo не запрашивает пароль Яндекса и не скачивает эти записи.</p>
+    </div>
+  </section>

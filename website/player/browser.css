@@ -116,3 +116,54 @@ input,textarea{user-select:text;-webkit-user-select:text}
   #v-player:not(.reading) .now{flex-direction:row;padding-top:38px}
   #v-player .ctrl{padding:4px}
 }
+
+/* Web-only music service, using Echo's existing graphite surfaces and controls. */
+#content #v-yandex{padding:24px 32px 32px}
+.ym-page{display:grid;gap:16px;max-width:880px}
+.ym-page #ymBack{justify-self:start;min-height:44px;font-size:14px}
+.ym-heading{display:flex;align-items:center;gap:16px;min-width:0;margin:4px 0}
+.ym-mark{width:48px;height:48px;display:grid;place-items:center;flex:none;border-radius:12px;background:#ffda5c;color:#1c1c1c}
+.ym-mark .ic{width:24px;height:24px;stroke-width:1.8}
+.ym-heading h3{font-size:clamp(24px,3vw,32px);line-height:1.2;font-weight:600;white-space:normal}
+.ym-heading p,.ym-note,#ymHelp,#ymStatus,.ym-source-detail{font-size:14px;line-height:1.5;color:#bbb9c0;overflow-wrap:anywhere}
+.ym-panel{display:grid;gap:12px;background:#171719;border-radius:16px;padding:20px;min-width:0}
+.ym-panel label,.ym-result h4{font-size:16px;font-weight:550;line-height:1.4}
+.ym-form-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch}
+#ymInput{min-width:0;width:100%;padding:12px;border:1px solid #777780;background:#202025;border-radius:8px;font-size:16px;line-height:1.4}
+#ymInput:focus-visible,.ym-page button:focus-visible,.ym-page a:focus-visible,.ym-home:focus-visible,.ym-search:focus-visible{outline:2px solid #fff;outline-offset:3px}
+#ymInput[aria-invalid=true]{border-color:#ff9b9b}
+.ym-primary{min-height:44px;padding-inline:20px;background:#f2f2f4;color:#111;border-radius:8px;font-size:16px;font-weight:600}
+.ym-quick{display:flex;flex-wrap:wrap;gap:8px}
+.ym-quick a,.ym-link{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;font-size:14px;line-height:1.4;border-radius:8px;background:#ffffff0b;color:#f2f2f4;text-decoration:none}
+.ym-link{justify-self:start;text-decoration:underline;text-underline-offset:3px}
+.ym-error{font-size:14px;line-height:1.4;color:#ffaaaa}
+.ym-error:empty{display:none}
+.ym-result-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ym-result-head button{min-height:44px;font-size:14px}
+#ymFrame iframe{display:block;width:100%;max-width:100%;background:#fff;border:0;border-radius:8px}
+#ymFrame:empty{display:none}
+.ym-note{max-width:70ch;margin:0 4px}
+.ym-home,.ym-search{display:flex;align-items:center;text-align:start;gap:12px;background:#19191b;border-radius:12px;width:100%;padding:12px 16px}
+.ym-home{min-height:72px;margin-top:16px}
+.ym-home .ym-mark{width:44px;height:44px;border-radius:10px}
+.ym-home-copy{display:grid;min-width:0;gap:4px;flex:1}
+.ym-home-copy strong{font-size:16px;font-weight:550}
+.ym-home-copy small{color:#bbb9c0;font-size:13px;line-height:1.35}
+.ym-home>span:last-child,.ym-search>span:last-child{font-size:20px;color:#b9b9be;flex:none}
+.ym-search{margin-top:12px;min-height:44px;font-size:14px}
+.ym-search span:nth-child(2){flex:1;min-width:0}
+.ym-search .ic{width:20px;height:20px;color:#b9b9be}
+.ym-source-detail{margin:0 0 12px}
+@media(hover:hover){
+  .ym-primary:hover{background:#fff}
+  .ym-quick a:hover,.ym-link:hover,.ym-home:hover,.ym-search:hover{background:#242426}
+}
+@media(max-width:960px){
+  #content #v-yandex{padding:10px 16px 24px}
+  .ym-panel{padding:16px}
+  .ym-heading{gap:12px}
+}
+@media(max-width:420px){
+  .ym-form-row{grid-template-columns:minmax(0,1fr)}
+  .ym-primary{width:100%}
+}

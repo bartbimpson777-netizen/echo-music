@@ -63,7 +63,7 @@ test('browser player and its offline shell are complete and scoped to /listen/',
   assert.match(player.headers.get('content-security-policy'),/default-src 'self'/)
   const html=await player.text()
   assert(html.indexOf('bridge.js')<html.indexOf('app.js'))
-  const assets=[...html.matchAll(/(?:src|href)="([^"#]+)"/g)].map(([,file])=>'/listen/'+file)
+  const assets=[...html.matchAll(/(?:src|href)="([^"#]+)"/g)].map(([,file])=>file).filter(file=>!/^https?:/.test(file)).map(file=>'/listen/'+file)
   const worker=await get('/listen/worker.js')
   assert.match(worker.headers.get('content-type'),/javascript/)
   const script=await worker.text()
@@ -90,4 +90,33 @@ test('browser player and its offline shell are complete and scoped to /listen/',
   assert.equal(audio.status,206)
   assert.equal((await audio.arrayBuffer()).byteLength,2)
   assert.equal((await offline('/demo1.mp3','bytes=5000000-')).status,416)
+})
+
+test('Yandex playback embeds only official validated URLs and preserves offline shell',async()=>{
+  const player=await get('/listen/')
+  const html=await player.text()
+  assert.match(player.headers.get('content-security-policy'),/frame-src https:\/\/music\.yandex\.ru;/)
+  assert.match(html,/frame-src https:\/\/music\.yandex\.ru;/)
+  assert.match(html,/id="v-yandex"/)
+  const script=await (await get('/listen/yandex.js')).text()
+  const scope={URL,URLSearchParams}
+  runInNewContext(script,scope)
+  const {parse}=scope.EchoYandexLinks
+  const root='https://music.yandex.ru'
+  assert.equal(parse(root+'/album/419460/track/71263').embed,root+'/iframe/#track/71263/419460')
+  assert.equal(parse('music.yandex.ru/album/419460?utm_source=share').embed,root+'/iframe/#album/419460')
+  assert.equal(parse(root+'/users/test-user/playlists/21').embed,root+'/iframe/#playlist/test-user/21')
+  assert.equal(parse('<iframe src="'+root+'/iframe/#track/71263/419460" width="100%"></iframe>').url,root+'/album/419460/track/71263')
+  assert.equal(parse(root+'/playlists/00000000-0000-4000-8000-000000000000').embed,undefined)
+  assert.equal(parse('Echo & test').url,root+'/search?text=Echo%20%26%20test')
+  assert.equal(parse(root+'/chart').embed,undefined)
+  for(const input of ['javascript:alert(1)','https://music.yandex.ru.evil.test/album/419460',
+     'https://x@music.yandex.ru/album/419460','<iframe src="https://bad.test/"></iframe>',
+     root+'/iframe/#track/../../bad',root+'/iframe/#track/123']){
+    assert.ok(parse(input).error,input)
+  }
+  const worker=await (await get('/listen/worker.js')).text()
+  assert.match(worker,/\/listen\/yandex\.js/)
+  assert.doesNotMatch(worker,/https:\/\/music\.yandex\.ru/)
+  assert.doesNotMatch((await get('/')).headers.get('content-security-policy'),/music\.yandex\.ru/)
 })

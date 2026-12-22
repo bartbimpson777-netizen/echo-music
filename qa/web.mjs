@@ -75,7 +75,7 @@ for(const [engine,width,height] of [[chromium,1366,800],[webkit,390,844],[chromi
     await shot('local')
     assert.deepEqual(errors,[])
     console.log(width,'passed: audio, library, downloads and offline reload')
-  }catch(e){failures++;console.error(width,e.message);await shot('failed').catch(()=>{})}
+  }catch(e){failures++;console.error(width,e.stack);console.log(await page.evaluate(()=>[location.href,document.body.innerText.slice(0,320),navigator.serviceWorker?.controller?.state]).catch(()=>null));await shot('failed').catch(()=>{})}
   finally{await browser.close()}
 }
 if(failures)process.exitCode=1

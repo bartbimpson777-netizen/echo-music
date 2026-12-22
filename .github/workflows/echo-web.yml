@@ -4,11 +4,11 @@ permissions:
   contents: read
 jobs:
   web:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - run: node website/build.mjs && node --test qa/site.mjs
@@ -16,7 +16,7 @@ jobs:
       - run: qa/node_modules/.bin/playwright install --with-deps chromium webkit
       - run: node qa/web.mjs
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: echo-web
           path: web-*.png

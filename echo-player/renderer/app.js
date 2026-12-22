@@ -133,8 +133,12 @@ async function sourceFor(t){
     const url=await api.offline.url(t.id);
     if(url)return {url,kind:'file'};
   }
-  if(t.source==='demo'&&/^demo:[0-2]$/.test(t.id))return {url:'samples/demo'+t.id.slice(5)+'.mp3',kind:'file'};
-  if(t.source==='local')return {url:t.url,kind:'file'};
+  if(t.source==='demo'&&/^demo:[0-2]$/.test(t.id))return {url:(api.browser?'/':'samples/')+'demo'+t.id.slice(5)+'.mp3',kind:'file'};
+  if(t.source==='local'){
+    const url=api.local.url?await api.local.url(t.id):t.url;
+    if(!url)throw Error('Добавьте файл в библиотеку ещё раз');
+    return {url,kind:'file'};
+  }
   if(t.source==='echo'&&/^echo:[a-f0-9]{64}$/.test(t.id))return {url:'https://echo-music-bart.roamingchime16.chatgpt.site/media/'+t.id.slice(5),kind:'file'};
   if(t.source!=='ym'||!S.user)throw Error('Войдите в Яндекс Музыку');
   return resolveYm(t);
@@ -316,6 +320,7 @@ async function playIndex(i) {
     await audio.play();
   } catch (e) {
     if (token !== P.token || (e && e.name === 'AbortError')) return;
+    if(api.browser&&e?.name==='NotAllowedError')return toast('Нажмите ▶ для воспроизведения');
     toast('Не удалось воспроизвести: ' + errMsg(e));
     if (++P.errors < 4) setTimeout(() => { if (token === P.token) next(true); }, 800);
   }
@@ -604,6 +609,7 @@ function setUser(u) {
   syncTransport();
 }
 async function doLogin() {
+  if(api.browser){toast('Для каталога Яндекс Музыки откройте приложение Echo');return false}
   toast('Открываю окно входа Яндекса…');
   try {
     const r = await api.auth.login();
@@ -875,7 +881,7 @@ function drawAlbums(){
   $('#grid').innerHTML=mine+(other?'<h4>Яндекс Музыка</h4>'+other:'')+
     (!other&&!mine&&!cloudStatus?'<div class="empty">'+(term?'Нет совпадений':'Создайте плейлист или перенесите музыку из другого сервиса.')+'</div>':'')+
     (cloudStatus?'<div class="empty">'+esc(cloudStatus)+'</div>':'')+
-    (!S.user?'<button class="pill glass" data-login>Войти через Яндекс</button>':'');
+    (!S.user&&!api.browser?'<button class="pill glass" data-login>Войти через Яндекс</button>':'');
 }
 async function openPlaylists() {
   showView('grid');
@@ -944,6 +950,7 @@ async function refreshCatalog() {
     if (!response.ok) return;
     echoTracks=(await response.json()).map(t=>({...t,album:'Echo',source:'echo',duration:0,available:true,cover:t.cover?base+'/media/'+t.cover:null}));
     if (S.view==='wave') drawPicks();
+    if (api.browser&&S.view==='search'&&$('#q').value.trim())doSearch($('#q').value);
   } catch { /* Local music stays available offline. */ }
 }
 function shelf(tracks) {
@@ -1076,7 +1083,7 @@ async function suggest(seed,token) {
     }
   }
   if (token !== S.searchTok || !box.isConnected) return;
-  const pool = [...S.local,...mixes.flatMap(m => m.tracks)];
+  const pool = [...S.local,...(api.browser?[...echoTracks,...samples]:[]),...mixes.flatMap(m => m.tracks)];
   matches.push(...pool.filter(t => (seed.genre && Discovery.family(t.genre) === Discovery.family(seed.genre)) || (seed.artist && t.artist === seed.artist)));
   const tracks = Discovery.rank(seed,matches).slice(0,10);
   if (!tracks.length) return;
@@ -1126,7 +1133,7 @@ async function doSearch(text) {
   if (res?.playlists?.length) h += `<div class="section-title">Плейлисты</div><div class="hscroll">${res.playlists.slice(0, 12).map((p) => cardHTML({ img: p.cover, title: p.title, sub: `${p.count} треков`, attrs: `data-pl="${esc(p.uid)}:${esc(p.kind)}" data-name="${esc(p.title)}"` })).join('')}</div>`;
   if (sr.ym.length) h += `<div class="section-title">Треки</div><div class="rows" id="sr-ym">${rowsHTML(sr.ym, {})}</div>`;
   if (sr.local.length) h += `<div class="section-title">Локальные файлы</div><div class="rows" id="sr-local">${rowsHTML(sr.local, {})}</div>`;
-  if (!S.user && !releases.length && !sr.local.length) h += '<div class="empty">Войдите в Яндекс, чтобы искать по каталогу Яндекс Музыки.<br><button class="glass pill active" data-login>Войти через Яндекс</button></div>';
+  if (!api.browser && !S.user && !releases.length && !sr.local.length) h += '<div class="empty">Войдите в Яндекс, чтобы искать по каталогу Яндекс Музыки.<br><button class="glass pill active" data-login>Войти через Яндекс</button></div>';
   else if (!sr.ym.length && !sr.local.length && !res?.artists?.length && !res?.albums?.length && !res?.playlists?.length) h = '<div class="empty">Ничего не найдено</div>';
   srEl.innerHTML = h;
   suggest(sr.ym[0] || sr.local[0],my);
@@ -1167,6 +1174,7 @@ const KEYS = [
 ];
 function openSettings() {
   showView('settings');
+  if(api.browser)return api.showSettings();
   const sw = (k, title, small) => `<div class="set-row"><div>${title}<small>${small}</small></div><button class="switch${S.settings[k] ? ' on' : ''}" data-toggle="${k}"></button></div>`;
   const pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean);
   $('#v-settings').innerHTML = `
@@ -1261,7 +1269,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); openSearch(); return; }
-  if (e.key === 'F11') { e.preventDefault(); api.toggleFullscreen(); return; }
+  if (!api.browser && e.key === 'F11') { e.preventDefault(); api.toggleFullscreen(); return; }
   if (typing) return;
   const k = e.key.toLowerCase();
   if (k === '/') { e.preventDefault(); openSearch(); return; }
@@ -1505,6 +1513,7 @@ $('#mixFile').onchange = async e => {
 $('#cancel').onclick = () => importJob?.abort();
 $('#importer').onsubmit = async e => {
   e.preventDefault();
+  if(api.browser)return api.importLibrary();
   if (importJob || (!S.user && !(await doLogin()))) return;
   const progress = $('#progress');
   const job = importJob = new AbortController();

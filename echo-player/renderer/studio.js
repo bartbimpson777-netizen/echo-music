@@ -331,5 +331,5 @@
     });
   }
   intro.oncancel=()=>finish();
-  if(!load('echo.setup6',false))welcome();
+  if(!api.browser&&!load('echo.setup6',false))welcome();
 })();

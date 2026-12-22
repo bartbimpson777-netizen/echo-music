@@ -65,8 +65,18 @@ for(const [engine,width,height] of [[chromium,1366,800],[webkit,390,844],[chromi
     // Wait for the committed download before disabling the connection.
     await page.waitForFunction(()=>document.querySelector('#downloadTrack').textContent==='Удалить из загрузок',null,{timeout:35000})
     assert.equal(await page.evaluate(async()=>(await window.api.offline.list()).length),1)
-    await context.setOffline(true)
-    await page.reload()
+    if(engine===webkit){
+      // Playwright's WebKit offline emulation can abort navigation before the
+      // service worker runs. Block outgoing requests and verify the source of
+      // the navigation response, then disconnect fully for both audio checks.
+      await context.route('**/*',route=>route.abort('internetdisconnected'))
+      const navigation=await page.reload()
+      assert(navigation.fromServiceWorker(),'WebKit did not load from the offline shell')
+      await context.setOffline(true)
+    }else{
+      await context.setOffline(true)
+      await page.reload()
+    }
     await visible('#picks button')
     console.log('restored',await page.evaluate(async()=>[(await window.api.offline.list()).length,(await window.api.local.list()).length]))
     await click('#connect')

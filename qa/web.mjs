@@ -1,0 +1,81 @@
+// Public release check. Use a fresh temporary profile, with no account or writes to the server.
+import {chromium,webkit} from 'playwright'
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+const site='https://echo-music-bart.roamingchime16.chatgpt.site/listen/'
+let failures=0
+for(const [engine,width,height] of [[chromium,1366,800],[webkit,390,844],[chromium,360,740]]){
+  const browser=await engine.launch()
+  const mobile=width<960
+  const context=await browser.newContext({viewport:{width,height},isMobile:mobile,hasTouch:mobile})
+  const page=await context.newPage()
+  const errors=[]
+  page.setDefaultTimeout(12500)
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
+  page.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,160))})
+  const click=async selector=>{console.log(width,selector);await page.locator(selector).first().click()}
+  const visible=selector=>page.locator(selector).first().waitFor({state:'visible'})
+  const shot=async label=>page.screenshot({path:'web-'+width+'-'+label+'.png',timeout:4500})
+  const playing=async()=>page.waitForFunction(()=>document.querySelector('#audio').currentTime>.08&&!document.querySelector('#audio').paused)
+  try{
+    await page.goto(site)
+    await visible('.webFiles')
+    await visible('#picks button')
+    assert(!await page.isVisible('#welcome'))
+    await page.waitForFunction(()=>!!navigator.serviceWorker.controller)
+    await shot('home')
+    await click('#btnSearch')
+    await page.fill('#q','Север')
+    await click('#results .row .tt')
+    await playing()
+    await click('#miniTrack')
+    await visible('#v-player')
+    await shot('expanded')
+    await click('#btnLike')
+    await click('#collapse')
+    await click('#connect')
+    await click('[data-library=favorites]')
+    await visible('#rows .row')
+    await click('[data-route=wave]')
+    const chooser=page.waitForEvent('filechooser')
+    await click('.webFiles')
+    await (await chooser).setFiles({name:'Echo — Проверка.mp3',mimeType:'audio/mpeg',buffer:await readFile('website/demo0.mp3')})
+    await visible('#rows .row')
+    assert.match(await page.innerText('#rows'),/Проверка/)
+    await click('#rows .tt')
+    await playing()
+    await click('#connect')
+    await page.fill('#mixInput','Echo — Проверка')
+    await click('#transfer')
+    await click('#mixes .card')
+    await visible('#rows .row')
+    await click('#avatar')
+    await visible('#echoHub input')
+    await click('[data-route=wave]')
+    await visible('#picks button')
+    const release=page.locator('#picks button').filter({hasNotText:/Север|Орбита|По ночам|Проверка/}).first()
+    await release.click()
+    await playing()
+    await click('#miniTrack')
+    await click('#more')
+    await click('#downloadTrack')
+    await page.waitForFunction(async()=> (await window.api.offline.list()).length===1,null,{timeout:35000})
+    await context.setOffline(true)
+    await page.reload()
+    await visible('#picks button')
+    await click('#connect')
+    await click('[data-library=downloads]')
+    await visible('#rows .row')
+    await click('#rows .tt')
+    await playing()
+    await click('#connect')
+    await click('[data-library=local]')
+    await click('#rows .tt')
+    await playing()
+    await shot('local')
+    assert.deepEqual(errors,[])
+    console.log(width,'passed: audio, library, downloads and offline reload')
+  }catch(e){failures++;console.error(width,e.message);await shot('failed').catch(()=>{})}
+  finally{await browser.close()}
+}
+if(failures)process.exitCode=1

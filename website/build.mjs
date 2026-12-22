@@ -1,5 +1,6 @@
 // Bundle the small, static download page with the Sites Worker, without third-party hosts.
 import {readFile,writeFile,mkdir,cp} from 'node:fs/promises'
+import {playerFiles,preview} from './player/build.mjs'
 import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 const source=fileURLToPath(new URL('.',import.meta.url))
@@ -10,9 +11,13 @@ for(const name of ['index.html','mark.png','echo.jpg','home.jpg','poster.jpg','a
   const bytes=await readFile(resolve(source,name))
   files[name==='index.html'?'/':'/'+name]=[type,bytes.toString('base64')]
 }
+Object.assign(files,await playerFiles())
+if(process.env.ECHO_STATIC_PREVIEW)await preview(files,process.env.ECHO_STATIC_PREVIEW)
 const worker=await readFile(resolve(source,'../echo-api/worker.mjs'),'utf8')
 const bundle=worker+'\nconst assets='+JSON.stringify(files)+`
 function siteAsset(path,request){
+  if(path==='/listen')return new Response(null,{status:308,headers:{location:'/listen/'}})
+  if(path==='/listen/')path+='index.html'
   if(!Object.hasOwn(assets,path))return null
   const [type,b64]=assets[path]
   const bytes=atob(b64)
@@ -21,6 +26,10 @@ function siteAsset(path,request){
   const headers={'content-type':type,'x-content-type-options':'nosniff','referrer-policy':'no-referrer',
     'cache-control':path==='/'?'no-cache':'public,max-age=3600','accept-ranges':'bytes',
     'content-security-policy':"default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+  }
+  if(path.startsWith('/listen/')){
+    headers['cache-control']='no-cache'
+    headers['content-security-policy']="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://lrclib.net https://api.lyrics.ovh; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
   }
   if(range){
     start=Number(range[1])

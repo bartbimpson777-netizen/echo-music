@@ -1,0 +1,12 @@
+{
+  "id": "/listen/",
+  "name": "Echo Player",
+  "short_name": "Echo",
+  "lang": "ru",
+  "start_url": "/listen/",
+  "scope": "/listen/",
+  "display": "standalone",
+  "theme_color": "#09090b",
+  "background_color": "#09090b",
+  "icons": [{"src":"brand.png","sizes":"512x512","type":"image/png"}]
+}

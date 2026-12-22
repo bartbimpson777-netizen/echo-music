@@ -2,7 +2,8 @@
 <h1 align="center">Echo Player</h1>
 <p align="center">Музыкальный плеер для iPhone, iPad, Android, Windows и Linux</p>
 <p align="center">
-  <a href="https://echo-music-bart.roamingchime16.chatgpt.site">Послушать демо</a> ·
+  <a href="https://echo-music-bart.roamingchime16.chatgpt.site">Сайт</a> ·
+  <a href="https://echo-music-bart.roamingchime16.chatgpt.site/listen/">Слушать в браузере</a> ·
   <a href="#install">Скачать</a> ·
   <a href="#features">Возможности</a> ·
   <a href="#build">Собрать из исходников</a>
@@ -15,6 +16,12 @@
 ![Главная Echo с рекомендациями и Орбитой](website/home.jpg)
 
 <a id="install"></a>
+## Echo в браузере
+
+[Открыть веб-плеер](https://echo-music-bart.roamingchime16.chatgpt.site/listen/) можно на телефоне и компьютере без установки. Вход для прослушивания публичных релизов Echo и своих файлов не требуется. На iPhone в Safari выберите «Поделиться» → «На экран Домой», если хотите запускать Echo с иконки.
+
+В веб-версии доступны каталог Echo, демотреки и локальные файлы. Плейлисты, избранное и загруженное аудио сохраняются в текущем браузере и удаляются при очистке данных сайта. Для офлайн-доступа откройте плеер с интернетом и выберите «Скачать» в меню релиза Echo. Прямое воспроизведение каталога Яндекс Музыки доступно только в приложении.
+
 ## Скачать Echo
 
 | Платформа | Файл | Установка |

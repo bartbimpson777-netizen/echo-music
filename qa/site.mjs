@@ -52,3 +52,42 @@ test('demo controls work with reduced motion and without autoplay',async()=>{
   buttons[1].clickHandler()
   assert.equal(el('screen').src,'poster.jpg')
 })
+
+test('browser player and its offline shell are complete and scoped to /listen/',async()=>{
+  assert.match(await (await get('/')).text(), /href="\/listen\/"/)
+  const redirect=await get('/listen')
+  assert.equal(redirect.status,308)
+  assert.equal(redirect.headers.get('location'),'/listen/')
+  const player=await get('/listen/')
+  assert.equal(player.status,200)
+  assert.match(player.headers.get('content-security-policy'),/default-src 'self'/)
+  const html=await player.text()
+  assert(html.indexOf('bridge.js')<html.indexOf('app.js'))
+  const assets=[...html.matchAll(/(?:src|href)="([^"#]+)"/g)].map(([,file])=>'/listen/'+file)
+  const worker=await get('/listen/worker.js')
+  assert.match(worker.headers.get('content-type'),/javascript/)
+  const script=await worker.text()
+  const shell=JSON.parse(script.match(/const files=(\[.*\]);/)[1])
+  for(const path of assets)assert(shell.includes(path),path)
+  for(const path of shell){
+    assert.match(path,/^\/(listen\/|demo[012]\.mp3$)/)
+    const result=await get(path)
+    assert.equal(result.status,200,path)
+    assert(Number(result.headers.get('content-length'))>0)
+  }
+  const manifest=await (await get('/listen/echo.webmanifest')).json()
+  assert.equal(manifest.start_url,'/listen/')
+  const events={}
+  runInNewContext(script,{self:{addEventListener:(event,handler)=>events[event]=handler,location:{origin:'https://echo.test'}},
+    URL,Response,caches:{open:async()=>({match:path=>get(path)})}})
+  function offline(path,range){
+    let result=null
+    events.fetch({request:new Request('https://echo.test'+path,{headers:{range}}),respondWith:value=>{result=value}})
+    return result
+  }
+  for(const path of ['/me','/chat','/catalog','/media/song','/'])assert.equal(offline(path,'bytes=0-1'),null)
+  const audio=await offline('/demo1.mp3','bytes=0-1')
+  assert.equal(audio.status,206)
+  assert.equal((await audio.arrayBuffer()).byteLength,2)
+  assert.equal((await offline('/demo1.mp3','bytes=5000000-')).status,416)
+})

@@ -29,17 +29,26 @@
   const local=()=>list('local');
   const save=async(track,blob)=>{
     const row={...track,bytes:blob.size,saved:Date.now()};
-    await transaction('readwrite',(audio,tracks)=>{
-      audio.put(blob,track.id);
-      tracks.put(row);
-    });
+    function store(value){
+      return transaction('readwrite',(audio,tracks)=>{
+        audio.put(value,track.id);
+        tracks.put(row);
+      });
+    }
+    try{await store(blob)}
+    catch(error){
+      // Some WebKit storage modes reject File/Blob values in IndexedDB.
+      if(error.name==='QuotaExceededError')throw error;
+      await store({bytes:await blob.arrayBuffer(),type:blob.type});
+    }
     return row;
   };
   const urls=new Map();
   async function url(id){
     if(urls.has(id))return urls.get(id);
-    const blob=await transaction('readonly',audio=>audio.get(id));
-    if(!blob)return null;
+    const value=await transaction('readonly',audio=>audio.get(id));
+    if(!value)return null;
+    const blob=value instanceof Blob?value:new Blob([value.bytes],{type:value.type});
     if(!urls.has(id))urls.set(id,URL.createObjectURL(blob));
     for(const [key,value] of urls){
       if(urls.size<=5)break;
@@ -82,7 +91,10 @@
       try{
         await save({id,artist,title:parts.join(' — '),duration:0,album:'',source:'local',available:true},file);
         ids.add(id);added++;
-      }catch{toast('В браузере не хватает места для музыки');break}
+      }catch(error){
+        toast(error.name==='QuotaExceededError'?'В браузере не хватает места для музыки':'Не удалось сохранить аудио в браузере');
+        break;
+      }
     }
     if(skipped&&!added)toast('Эти файлы уже добавлены или не поддерживаются');
     return {added,tracks:await local()};

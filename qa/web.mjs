@@ -12,13 +12,16 @@ for(const [engine,width,height] of [[chromium,1366,800],[webkit,390,844],[chromi
   const errors=[]
   page.setDefaultTimeout(12500)
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
-  page.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,160))})
+  page.on('console',m=>{if(m.type()==='error'||m.text().startsWith('toast'))console.log(m.text().slice(0,160))})
   const click=async selector=>{console.log(width,selector);await page.locator(selector).first().click()}
   const visible=selector=>page.locator(selector).first().waitFor({state:'visible'})
   const shot=async label=>page.screenshot({path:'web-'+width+'-'+label+'.png',timeout:4500})
   const playing=async()=>page.waitForFunction(()=>document.querySelector('#audio').currentTime>.08&&!document.querySelector('#audio').paused)
   try{
     await page.goto(site)
+    await page.evaluate(()=>{
+      new MutationObserver(()=>console.log('toast',document.querySelector('#toast').innerText)).observe(document.querySelector('#toast'),{childList:true});
+    })
     await visible('.webFiles')
     await visible('#picks button')
     assert(!await page.isVisible('#welcome'))
@@ -59,10 +62,13 @@ for(const [engine,width,height] of [[chromium,1366,800],[webkit,390,844],[chromi
     await click('#miniTrack')
     await click('#more')
     await click('#downloadTrack')
-    await page.waitForFunction(async()=> (await window.api.offline.list()).length===1,null,{timeout:35000})
+    // Wait for the committed download before disabling the connection.
+    await page.waitForFunction(()=>document.querySelector('#downloadTrack').textContent==='Удалить из загрузок',null,{timeout:35000})
+    assert.equal(await page.evaluate(async()=>(await window.api.offline.list()).length),1)
     await context.setOffline(true)
     await page.reload()
     await visible('#picks button')
+    console.log('restored',await page.evaluate(async()=>[(await window.api.offline.list()).length,(await window.api.local.list()).length]))
     await click('#connect')
     await click('[data-library=downloads]')
     await visible('#rows .row')

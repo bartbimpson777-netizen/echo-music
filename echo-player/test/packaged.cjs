@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 async function run() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-test-'));
   const source = process.env.ECHO_TEST_ASAR;
-  const args = ['--disable-gpu', '--disable-audio-output', '--user-data-dir=' + profile];
+  const args = ['--disable-gpu', '--user-data-dir=' + profile];
   if(process.env.ECHO_TEST_HEADLESS==='1') args.push('--headless','--ozone-platform=headless','--no-sandbox');
   if (process.platform === 'linux' && process.getuid() === 0) args.push('--no-sandbox');
   if (source) args.push(path.resolve(source));
@@ -59,24 +59,37 @@ async function run() {
         return result;
       };
     });
-    await page.route('https://lrclib.net/api/**',route=>{
-      console.log('Timed lyrics fixture',new URL(route.request().url()).pathname);
-      return route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},
-        body:JSON.stringify({duration:24,syncedLyrics:'[00:00]начало\n[00:04]fuck\n[00:06]музыка'})});
+    // Stub only the lyric provider's HTTP response. CDP route fulfil was seen
+    // but the file-origin fetch failed; do not lower CORS.
+    // The production lookup, timing parser, source/decode and DSP all run.
+    await page.evaluate(()=>{
+      const realFetch=window.fetch.bind(window);
+      window.__echoTestLyrics=true;
+      window.__echoTestLyricRequests=[];
+      window.fetch=(input,init)=>{
+        const u=new URL(String(input),location.href);
+        if(u.hostname==='lrclib.net'||u.hostname==='api.lyrics.ovh'){
+          window.__echoTestLyricRequests.push({path:u.pathname,duration:u.searchParams.get('duration'),track:u.searchParams.get('track_name')});
+          init?.signal?.throwIfAborted();
+          return Promise.resolve(window.__echoTestLyrics&&u.pathname==='/api/get'?
+            Response.json({duration:24,syncedLyrics:'[00:00]начало\n[00:04]fuck\n[00:06]музыка'}):
+            new Response(null,{status:404}));
+        }
+        return realFetch(input,init);
+      };
     });
     await click('#cleanToggle');
     try {
       await page.waitForFunction(()=>document.querySelector('#cleanToggle').getAttribute('aria-pressed')==='true'&&cleanController?.ready(),null,{timeout:25000});
       await page.waitForFunction(()=>audio===filteredDeck&&!audio.paused&&audio.currentTime>0.05&&window.__echoTestHasAudio?.());
+      assert.deepEqual(await page.evaluate(()=>window.__echoTestLyricRequests[0]),{path:'/api/get',duration:'24',track:'Север'});
     } catch(error) {
       console.error('Censorship smoke state',await page.evaluate(()=>({status:document.querySelector('#cleanToggle').title,toast:document.querySelector('#toast').textContent,track:cur()?.title,ready:cleanController?.ready(),switching:cleanSwitching,filtered:audio===filteredDeck,paused:audio.paused,duration:audio.duration,mediaState:audio.readyState,mediaError:audio.error?.code,audible:!!window.__echoTestHasAudio?.()})));
       throw error;
     }
     await click('#cleanToggle');
     await page.waitForFunction(()=>audio===document.querySelector('#audio')&&!audio.paused);
-    await page.unroute('https://lrclib.net/api/**');
-    await page.route('https://lrclib.net/api/**',route=>route.fulfill({status:404,headers:{'Access-Control-Allow-Origin':'*'}}));
-    await page.route('https://api.lyrics.ovh/**',route=>route.fulfill({status:404,headers:{'Access-Control-Allow-Origin':'*'}}));
+    await page.evaluate(()=>{window.__echoTestLyrics=false;});
     await click('#cleanToggle');
     await page.waitForFunction(()=>document.querySelector('#cleanToggle').title.includes('Нет подходящего'));
     assert(await page.evaluate(()=>audio.paused&&!cleanController.ready()));
@@ -105,7 +118,14 @@ async function run() {
     }
     await visible('#waveGo');
     assert.deepEqual(errors, []);
-    console.log('Electron navigation, media and playlist smoke test passed');
+    console.log('Electron navigation, clean audio playback with real media samples, fail-closed missing lyrics, and playlists passed');
+    if (!source) {
+      const installers=fs.readdirSync('dist').filter(name=>name.endsWith('.exe'));
+      assert.equal(installers.length,1);
+      const hash=require('node:crypto').createHash('sha256');
+      for await (const chunk of fs.createReadStream(path.join('dist',installers[0]))) hash.update(chunk);
+      console.log('WINDOWS_INSTALLER_SHA256',hash.digest('hex'),installers[0]);
+    }
   } finally {
     await app.close();
     fs.rmSync(profile,{recursive:true,force:true,maxRetries:5});

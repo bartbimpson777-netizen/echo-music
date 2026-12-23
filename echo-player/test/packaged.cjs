@@ -9,6 +9,7 @@ async function run() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-test-'));
   const source = process.env.ECHO_TEST_ASAR;
   const args = ['--disable-gpu', '--user-data-dir=' + profile];
+  if(process.env.ECHO_TEST_HEADLESS==='1') args.push('--headless','--ozone-platform=headless','--no-sandbox');
   if (process.platform === 'linux' && process.getuid() === 0) args.push('--no-sandbox');
   if (source) args.push(path.resolve(source));
   const app = await _electron.launch({
@@ -36,6 +37,45 @@ async function run() {
     await click('#miniMute');
     await click('#miniTrack');
     await visible('#v-player');
+    // Real Web Audio DSP test in the packaged Chromium renderer.
+    const {measure,validate}=require('./clean-dsp.cjs');
+    validate(await page.evaluate(measure));
+    validate(await page.evaluate(measure,1));
+    // Connect a test-only analyser after the real player graph's last gain.
+    // Current time advancing alone cannot distinguish usable audio from CORS silence.
+    await page.evaluate(()=>{
+      const connect=AudioNode.prototype.connect;
+      AudioNode.prototype.connect=function(destination,...args){
+        const result=connect.call(this,destination,...args);
+        if(this instanceof GainNode&&this.context instanceof AudioContext&&destination===this.context.destination){
+          const analyser=this.context.createAnalyser();
+          connect.call(this,analyser);
+          const samples=new Float32Array(analyser.fftSize);
+          window.__echoTestHasAudio=()=>{
+            analyser.getFloatTimeDomainData(samples);
+            return samples.some(v=>Math.abs(v)>.001);
+          };
+        }
+        return result;
+      };
+    });
+    await page.route('https://lrclib.net/api/**',route=>route.fulfill({
+      status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},
+      body:JSON.stringify({duration:24,syncedLyrics:'[00:00]начало\n[00:04]fuck\n[00:06]музыка'})
+    }));
+    await click('#cleanToggle');
+    await page.waitForFunction(()=>document.querySelector('#cleanToggle').getAttribute('aria-pressed')==='true'&&cleanController?.ready());
+    await page.waitForFunction(()=>audio===filteredDeck&&!audio.paused&&audio.currentTime>0.05&&window.__echoTestHasAudio?.());
+    await click('#cleanToggle');
+    await page.waitForFunction(()=>audio===document.querySelector('#audio')&&!audio.paused);
+    await page.unroute('https://lrclib.net/api/**');
+    await page.route('https://lrclib.net/api/**',route=>route.fulfill({status:404,headers:{'Access-Control-Allow-Origin':'*'}}));
+    await page.route('https://api.lyrics.ovh/**',route=>route.fulfill({status:404,headers:{'Access-Control-Allow-Origin':'*'}}));
+    await click('#cleanToggle');
+    await page.waitForFunction(()=>document.querySelector('#cleanToggle').title.includes('Нет подходящего'));
+    assert(await page.evaluate(()=>audio.paused&&!cleanController.ready()));
+    await page.waitForFunction(()=>!window.__echoTestHasAudio?.());
+    await click('#cleanToggle');
     await click('#btnLike');
     await page.keyboard.press('Escape');
     await visible('#v-search');

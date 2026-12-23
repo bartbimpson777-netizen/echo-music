@@ -24,8 +24,44 @@ const P = { token: 0, hls: null, started: false, back: [], errors: 0, netRetry: 
 let audio = $('#audio');
 let spare = new Audio();
 spare.preload='auto';
+const plainDecks=[audio,spare], filteredDeck=new Audio();
+filteredDeck.preload='auto';
+let cleanMode=false, cleanController=null, cleanSwitching=false;
+function cleanStatus(message) {
+  const b=$('#cleanToggle');if(!b)return;
+  b.title=message+' · Бета: не гарантия отсутствия мата';
+  b.textContent=cleanMode?'Цензура · '+message:'Цензура';
+  b.setAttribute('aria-pressed',String(cleanMode));
+  b.classList.toggle('active',cleanMode);
+}
+async function toggleCleanMode() {
+  if(api.browser||cleanSwitching)return;
+  cleanSwitching=true;
+  try {
+    if(!cleanMode&&!cleanController){
+      try {
+        const context=new AudioContext();
+        await context.resume();
+        if(context.state!=='running')throw Error('Аудиофильтр не запустился');
+        cleanController=CleanController.create({deck:filteredDeck,context,status:cleanStatus});
+      }catch(e){toast('Цензура недоступна: '+errMsg(e));return;}
+    }
+    const time=audio.currentTime||0, index=S.index, playing=!audio.paused, rate=audio.playbackRate;
+    finalize(false);++P.token;
+    cancelStandby();P.hls?.destroy();P.hls=null;
+    audio.pause();audio.removeAttribute('src');audio.load();
+    cleanController?.clear();
+    cleanMode=!cleanMode;
+    [audio,spare]=cleanMode?[filteredDeck,plainDecks[1]]:plainDecks;
+    audio.playbackRate=rate;
+    applySettings();
+    cleanStatus(cleanMode?'ожидание трека':'выключена');
+    if(cleanMode)toast('Бета: приглушается центр стерео по синхронному тексту. Мат может остаться; проверь песню заранее.');
+    if(index>=0)playIndex(index,{position:time,autoplay:playing});
+  } finally {cleanSwitching=false;}
+}
 const onMain=(event,listener)=>{
-  for (const deck of [audio,spare])deck.addEventListener(event,e=>{if(deck===audio)listener(e)});
+  for (const deck of [...plainDecks,filteredDeck])deck.addEventListener(event,e=>{if(deck===audio)listener(e)});
 };
 let standby=null;
 function cancelStandby(){
@@ -171,6 +207,7 @@ async function prepareNext(slot){
   spare.load();
 }
 function preloadNext(){
+  if(cleanMode)return;
   if(!cur()||audio.paused||!P.started||audio.seeking||!dur())return;
   const left=(dur()-audio.currentTime)/audio.playbackRate;
   const i=upcoming();
@@ -183,6 +220,7 @@ function preloadNext(){
   }
 }
 function promoteStandby(index){
+  if(cleanMode)return false;
   if(!standby||standby.failed||spare.error||(!spare.src&&!standby.hls)||standby.i!==index||standby.t!==S.queue[index])return false;
   audio.pause();
   const slot=standby;
@@ -252,6 +290,11 @@ const loadHls = () => hlsPromise || (hlsPromise = new Promise((res) => {
 }));
 
 async function setSource({ url, kind },token) {
+  if(cleanMode){
+    // Use normal browser access rules; do not make further CORS exceptions.
+    if(kind!=='hls'&&/^https:/i.test(url))audio.crossOrigin='anonymous';
+    else audio.removeAttribute('crossorigin');
+  }
   if (P.hls) { P.hls.destroy(); P.hls = null; }
   if (kind === 'hls') {
     const Hls = await loadHls();
@@ -260,7 +303,7 @@ async function setSource({ url, kind },token) {
       const h = new Hls({ enableWorker: false, maxBufferLength: 30, maxMaxBufferLength: 60 });
       P.netRetry = 0;
       h.on(Hls.Events.ERROR, (_, d) => {
-        if (!d.fatal) return;
+        if (!d.fatal || token!==P.token || h!==P.hls) return;
         if (d.type === Hls.ErrorTypes.MEDIA_ERROR) h.recoverMediaError();
         else if (d.type === Hls.ErrorTypes.NETWORK_ERROR && P.netRetry++ < 2) h.startLoad();
         else { toast('Ошибка потока, пропускаю трек'); next(true); }
@@ -272,6 +315,26 @@ async function setSource({ url, kind },token) {
     }
   }
   audio.src = url;
+}
+
+function mediaDuration(deck, signal) {
+  signal.throwIfAborted();
+  if (deck.readyState>=1) return Promise.resolve(deck.duration);
+  return new Promise((resolve,reject)=>{
+    const finish=(error)=>{
+      clearTimeout(timer);
+      deck.removeEventListener('loadedmetadata',loaded);
+      deck.removeEventListener('error',failed);
+      signal.removeEventListener('abort',cancelled);
+      if(error)reject(error);else resolve(deck.duration);
+    };
+    const loaded=()=>finish(), failed=()=>finish(Error('Источник не поддерживает обработку')),
+      cancelled=()=>finish(signal.reason), timer=setTimeout(()=>finish(Error('Не удалось получить длительность трека')),12000);
+    deck.addEventListener('loadedmetadata',loaded,{once:true});
+    deck.addEventListener('error',failed,{once:true});
+    signal.addEventListener('abort',cancelled,{once:true});
+    if (deck.error) failed();
+  });
 }
 
 function finalize(ended) {
@@ -301,12 +364,16 @@ async function resolveYm(t) {
   } catch (e) { throw new Error(errMsg(ymErr) + '; ' + errMsg(e)); }
 }
 
-async function playIndex(i) {
+async function playIndex(i,opts={}) {
   const t = S.queue[i];
   if (!t) return;
   finalize(false);
   if(promoteStandby(i))return;
   cancelStandby();audio.pause();
+  if(cleanMode){
+    cleanController?.clear();P.hls?.destroy();P.hls=null;
+    audio.removeAttribute('src');audio.load();
+  }
   const token = ++P.token;
   S.index = i; P.started = false; P.lastSec = -1;
   renderTrack(t, token);
@@ -315,13 +382,29 @@ async function playIndex(i) {
     const src=await sourceFor(t);
     if (token !== P.token) return;
     if (t._via === 'sc') $('#badge').textContent = (S.mode === 'wave' ? 'Орбита · ' : '') + 'SoundCloud (замена)';
-    await setSource(src,token);
+    if(cleanMode){
+      if(t._via==='sc'){cleanStatus('версия SoundCloud не проверена');toast('Цензура: заменённая запись может иметь другое время слов');return;}
+      const deck=audio;
+      if(!cleanController||!await cleanController.prepare(t,async signal=>{
+        await setSource(src,token);
+        return mediaDuration(deck,signal);
+      },Number(load('echo.lyricShift',{})[t.id]||0)/1000,SongInfo.lookup,parseLrc)){
+        if(token===P.token)toast('Цензура: трек не запущен. '+($('#cleanToggle')?.textContent||'Выберите другой трек.'));
+        return;
+      }
+    } else await setSource(src,token);
     if (token !== P.token) return;
-    await audio.play();
+    if(opts.position>0) {
+      const deck=audio;
+      const seek=()=>{if(token===P.token&&deck===audio&&Number.isFinite(deck.duration))deck.currentTime=Math.max(0,Math.min(opts.position,deck.duration));};
+      if(deck.readyState>=1)seek();else deck.addEventListener('loadedmetadata',seek,{once:true});
+    }
+    if(opts.autoplay!==false)await audio.play();
   } catch (e) {
     if (token !== P.token || (e && e.name === 'AbortError')) return;
     if(api.browser&&e?.name==='NotAllowedError')return toast('Нажмите ▶ для воспроизведения');
     toast('Не удалось воспроизвести: ' + errMsg(e));
+    if(cleanMode){cleanController?.clear();cleanStatus('ошибка источника');return;}
     if (++P.errors < 4) setTimeout(() => { if (token === P.token) next(true); }, 800);
   }
 }
@@ -373,6 +456,7 @@ function prev() {
 
 function togglePlay() {
   if (!cur()) { startDefault(); return; }
+  if(cleanMode&&!cleanController?.ready()){playIndex(S.index);return;}
   if (audio.paused) audio.play().catch(() => {}); else audio.pause();
 }
 function seekBy(d) { if (isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, Math.max(0, audio.currentTime + d)); }
@@ -621,6 +705,7 @@ async function doLogin() {
 function clearAccount(switching=false){
   ++generationOffline;savedTracks.clear();if(batch)batch.cancel=true;
   ++P.token; ++S.searchTok; ++S.navTok;
+  cleanController?.clear();if(cleanMode)cleanStatus('ожидание трека');
   cancelStandby();
   P.hls?.destroy(); P.hls=null;
   audio.pause();audio.removeAttribute('src');audio.load();
@@ -1386,6 +1471,7 @@ function adjustLyrics(value,persist=true){
     save('echo.lyricShift',saved);
   }
   $('#shift').textContent=lyricShift?(lyricShift>0?'+':'')+(lyricShift/1000).toFixed(2).replace('.',',')+' с':'0 с';
+  if(cleanMode)cleanController?.shift(lyricShift/1000);
   lyricPosition();
 }
 $('#earlier').onclick=()=>adjustLyrics(lyricShift+250);
@@ -1547,6 +1633,7 @@ $('#allMixes').onclick=()=>go('playlists');
   const plat = { win32: 'win', darwin: 'darwin', linux: 'linux' }[api.platform] || 'linux';
   document.body.classList.add('plat-' + plat);
   applySettings(); updateModeButtons(); renderTabs();
+  if($('#cleanToggle')){ $('#cleanToggle').hidden=!!api.browser;$('#cleanToggle').onclick=toggleCleanMode; }
   go('wave');readDownloads();
   try { S.sc = await api.sc('status'); } catch { S.sc = null; }
   try { S.local = await api.local.list(); if (S.view === 'wave') drawPicks(); } catch { S.local = []; }

@@ -99,6 +99,7 @@
     <div class="extras">
       <button class="pill" id="openQueue">Очередь</button>
       <button id="lyricsToggle" class="pill glass" title="Поиск по названию, альбому и исполнителю в LRCLIB">Текст</button>
+      <button id="cleanToggle" class="pill glass" aria-pressed="false" title="Бета: приглушить вокал по синхронному тексту" hidden>Цензура</button>
       <button class="pill" id="focusMode" aria-label="Скрыть управление" title="Скрыть управление">⛶</button><button class="pill" id="speedMode">1×</button><button class="pill" id="more" title="Действия с треком">Ещё</button>
     </div>
     <section id="lyricsPanel" hidden>
@@ -229,6 +230,8 @@
 <script src="discovery.js"></script>
 <dialog id="performers" aria-labelledby="performersTitle"><header><h2 id="performersTitle">Исполнители</h2><button type="button" aria-label="Закрыть">×</button></header><div></div></dialog>
 <script src="song-info.js"></script>
+<script src="clean-audio.js"></script>
+<script src="clean-controller.js"></script>
 <script src="app.js"></script>
 <script src="hub/hub.js"></script>
 <script src="studio.js"></script>

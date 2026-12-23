@@ -631,3 +631,6 @@ body.still .view{animation:none}
 #echoHub #pictures .bare{flex:none;white-space:nowrap;min-width:76px;color:#e4cec7}
 #echoHub #pictures .entry{flex:1}
 #echoHub:has(.styling) output:not(:empty){pointer-events:none;position:sticky;bottom:12px;width:fit-content;max-width:90%;margin:auto;background:#27272c;border-radius:20px;padding:8px 16px}
+#v-player .extras #cleanToggle.active { color:#c8f5ec; border-color:#68cbbf; background:#24675e50; }
+#cleanToggle { max-width: 24rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#cleanToggle[hidden] { display:none !important; }

@@ -13,7 +13,7 @@ async function measure(channels=2){
       const g=CleanAudio.graph(ctx,source);
       g.master.setValueAtTime(1,0);CleanAudio.schedule(g,[{start:1,end:2}],0,1);source.start();
       const out=await ctx.startRendering(),l=out.getChannelData(0),r=out.getChannelData(1);
-      const magnitude=(begin,end,hz,mid)=>{let a=0,b=0;for(let i=begin*sr;i<end*sr;i++){const x=mid?(l[i]+r[i])/2:(l[i]-r[i])/2;const t=2*Math.PI*hz*i/sr;a+=x*Math.cos(t);b+=x*Math.sin(t);}return 2*Math.hypot(a,b)/((end-begin)*sr);};
+      const magnitude=(begin,end,hz,mid)=>{let a=0,b=0;for(let i=Math.round(begin*sr),stop=Math.round(end*sr);i<stop;i++){const x=mid?(l[i]+r[i])/2:(l[i]-r[i])/2;const t=2*Math.PI*hz*i/sr;a+=x*Math.cos(t);b+=x*Math.sin(t);}return 2*Math.hypot(a,b)/((end-begin)*sr);};
       const read=(a,b)=>({voice:magnitude(a,b,1000,true),bass:magnitude(a,b,65,true),stereo:magnitude(a,b,2000,false)});
       return {before:read(.2,.8),filtered:read(1.2,1.8),after:read(2.2,2.8)};
 }

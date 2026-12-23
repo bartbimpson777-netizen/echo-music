@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 async function run() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'echo-test-'));
   const source = process.env.ECHO_TEST_ASAR;
-  const args = ['--disable-gpu', '--user-data-dir=' + profile];
+  const args = ['--disable-gpu', '--disable-audio-output', '--user-data-dir=' + profile];
   if(process.env.ECHO_TEST_HEADLESS==='1') args.push('--headless','--ozone-platform=headless','--no-sandbox');
   if (process.platform === 'linux' && process.getuid() === 0) args.push('--no-sandbox');
   if (source) args.push(path.resolve(source));
@@ -59,13 +59,19 @@ async function run() {
         return result;
       };
     });
-    await page.route('https://lrclib.net/api/**',route=>route.fulfill({
-      status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},
-      body:JSON.stringify({duration:24,syncedLyrics:'[00:00]начало\n[00:04]fuck\n[00:06]музыка'})
-    }));
+    await page.route('https://lrclib.net/api/**',route=>{
+      console.log('Timed lyrics fixture',new URL(route.request().url()).pathname);
+      return route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},
+        body:JSON.stringify({duration:24,syncedLyrics:'[00:00]начало\n[00:04]fuck\n[00:06]музыка'})});
+    });
     await click('#cleanToggle');
-    await page.waitForFunction(()=>document.querySelector('#cleanToggle').getAttribute('aria-pressed')==='true'&&cleanController?.ready());
-    await page.waitForFunction(()=>audio===filteredDeck&&!audio.paused&&audio.currentTime>0.05&&window.__echoTestHasAudio?.());
+    try {
+      await page.waitForFunction(()=>document.querySelector('#cleanToggle').getAttribute('aria-pressed')==='true'&&cleanController?.ready(),null,{timeout:25000});
+      await page.waitForFunction(()=>audio===filteredDeck&&!audio.paused&&audio.currentTime>0.05&&window.__echoTestHasAudio?.());
+    } catch(error) {
+      console.error('Censorship smoke state',await page.evaluate(()=>({status:document.querySelector('#cleanToggle').title,toast:document.querySelector('#toast').textContent,track:cur()?.title,ready:cleanController?.ready(),switching:cleanSwitching,filtered:audio===filteredDeck,paused:audio.paused,duration:audio.duration,mediaState:audio.readyState,mediaError:audio.error?.code,audible:!!window.__echoTestHasAudio?.()})));
+      throw error;
+    }
     await click('#cleanToggle');
     await page.waitForFunction(()=>audio===document.querySelector('#audio')&&!audio.paused);
     await page.unroute('https://lrclib.net/api/**');
